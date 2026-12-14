@@ -149,11 +149,17 @@ class WatchPreviewView @JvmOverloads constructor(
         pillText.color = if (active) accent else Color.parseColor("#9BA7B4")
         canvas.drawText(hintFor(arrow, active), 128f * s, 174f * s, pillText)
 
-        // Distance
+        // Distance (auto-fit width inside bezel)
         val distText = if (active && d!!.distance.isNotEmpty()) d.distance else "--"
         distPaint.color = distColor
-        distPaint.textSize = if (distText.length > 8) 32f * s else 44f * s
-        canvas.drawText(distText, 128f * s, 238f * s, distPaint)
+        var dSize = if (distText.length > 8) 32f * s else 44f * s
+        distPaint.textSize = dSize
+        val maxDistW = 224f * s
+        while (dSize > 18f * s && distPaint.measureText(distText) > maxDistW) {
+            dSize -= 2f * s
+            distPaint.textSize = dSize
+        }
+        canvas.drawText(distText, 128f * s, 236f * s, distPaint)
 
         // Road box
         tmpRect.set(10f * s, 254f * s, 246f * s, 354f * s)

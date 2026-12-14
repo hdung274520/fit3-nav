@@ -46,7 +46,7 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Galaxy Fit3 Live Navigation • v2.0.0"
+                    android:text="Galaxy Fit3 Live Navigation • v2.0.1"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>

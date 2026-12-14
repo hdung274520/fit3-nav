@@ -147,13 +147,14 @@ static void nav_render(NavApp *s) {
     set_text_color(s->l_awake, s->awake ? C_AMBER : C_SLATE);
     set_str(s->l_awake, s->c_awake, TXT_MAX, s->awake ? "AWAKE" : "AUTO");
 
-    /* Distance readout with dynamic size fallback */
+    /* Distance readout with 3-tier dynamic size fallback */
     const char *dist_str = active && s->cur.dist[0] ? s->cur.dist : "--";
-    u8 want_small = nav_strlen(dist_str) > 8u ? 1u : 0u;
-    if (want_small != s->dist_small) {
-        s->dist_small = want_small;
-        set_text_font(s->l_dist, want_small ? FT_DIST_MD : FT_DIST);
-        lv_obj_set_pos(s->l_dist, 4, want_small ? 202 : 194);
+    u32 dlen = nav_strlen(dist_str);
+    u8 want_tier = dlen > 12u ? 2u : dlen > 8u ? 1u : 0u;
+    if (want_tier != s->dist_small) {
+        s->dist_small = want_tier;
+        set_text_font(s->l_dist, want_tier == 2u ? FT_ROAD : want_tier == 1u ? FT_DIST_MD : FT_DIST);
+        lv_obj_set_pos(s->l_dist, 4, want_tier == 2u ? 206 : want_tier == 1u ? 202 : 194);
     }
     set_text_color(s->l_dist, dist_col);
     set_str(s->l_dist, s->c_dist, NAV_DIST_MAX, dist_str);

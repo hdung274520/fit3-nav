@@ -84,6 +84,7 @@ class MapsNotificationService : NotificationListenerService() {
     }
 
     private fun splitMapsTitleAndRoad(cleanTitle: String, cleanText: String): Pair<String, String> {
+        val distOnlyRe = Regex("^([0-9]+(?:[.,][0-9]+)?\\s*(?:km|m|mi|ft|yd))$", RegexOption.IGNORE_CASE)
         // Google Maps often combines distance and instruction in EXTRA_TITLE, e.g. "60 m - Re trai"
         val sepMatch = Regex("^([0-9]+(?:[.,][0-9]+)?\\s*(?:km|m|mi|ft|yd))\\s*[-/]+\\s*(.+)$", RegexOption.IGNORE_CASE)
             .find(cleanTitle)
@@ -97,7 +98,20 @@ class MapsNotificationService : NotificationListenerService() {
             }.take(63)
             return d to r
         }
-        return cleanTitle.take(23) to cleanText.take(63)
+        if (distOnlyRe.matches(cleanTitle)) {
+            return cleanTitle.take(23) to cleanText.take(63)
+        }
+        if (distOnlyRe.matches(cleanText)) {
+            return cleanText.take(23) to cleanTitle.take(63)
+        }
+        // Title is a plain instruction (e.g. "Di ve huong Tay Bac") -> move it to road card
+        val combined = when {
+            cleanTitle.isEmpty() -> cleanText
+            cleanText.isEmpty() -> cleanTitle
+            cleanText.equals(cleanTitle, ignoreCase = true) -> cleanTitle
+            else -> "$cleanTitle - $cleanText"
+        }.take(63)
+        return "NOW" to combined
     }
 
     private fun extractLargeIcon(ctx: Context, notif: Notification): Bitmap? {
