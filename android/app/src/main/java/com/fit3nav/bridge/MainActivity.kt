@@ -112,8 +112,8 @@ class MainActivity : AppCompatActivity() {
                 seq = MapsNotificationService.SEQ.incrementAndGet(),
                 arrow = arr,
                 distance = dist,
-                road = VietnameseAscii.clean(road, 63),
-                eta = "8 min - 2.4 km",
+                road = VietnameseAscii.cleanUtf8(road, 63),
+                eta = VietnameseAscii.cleanUtf8("8 phút - 2.4 km", 23),
                 active = true,
                 vibrate = true,
                 urgent = ArrowDetector.isUrgentDistance(dist)

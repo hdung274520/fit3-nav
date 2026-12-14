@@ -15,8 +15,8 @@ object NavPacketCodec {
     }
 
     fun formatBridgeText(nav: NavData): String {
-        val road = VietnameseAscii.clean(nav.road, 63)
-        val eta = VietnameseAscii.clean(nav.eta, 23)
+        val road = VietnameseAscii.cleanUtf8(nav.road, 63)
+        val eta = VietnameseAscii.cleanUtf8(nav.eta, 23)
         return if (eta.isNotEmpty()) "$road|$eta" else road
     }
 
@@ -28,9 +28,9 @@ object NavPacketCodec {
         buf.put(nav.flags.toByte())
         buf.put(0)
         buf.put(0)
-        putFixedAscii(buf, VietnameseAscii.clean(nav.distance, 23), 24)
-        putFixedAscii(buf, VietnameseAscii.clean(nav.road, 63), 64)
-        putFixedAscii(buf, VietnameseAscii.clean(nav.eta, 23), 24)
+        putFixedBytes(buf, VietnameseAscii.clean(nav.distance, 23).toByteArray(Charsets.US_ASCII), 24)
+        putFixedBytes(buf, VietnameseAscii.cleanUtf8(nav.road, 63).toByteArray(Charsets.UTF_8), 64)
+        putFixedBytes(buf, VietnameseAscii.cleanUtf8(nav.eta, 23).toByteArray(Charsets.UTF_8), 24)
 
         val arr = buf.array()
         val crc = CRC32().apply { update(arr, 0, PACKET_SIZE - 4) }.value.toInt()
@@ -38,8 +38,7 @@ object NavPacketCodec {
         return arr
     }
 
-    private fun putFixedAscii(buf: ByteBuffer, text: String, size: Int) {
-        val bytes = text.toByteArray(Charsets.US_ASCII)
+    private fun putFixedBytes(buf: ByteBuffer, bytes: ByteArray, size: Int) {
         val len = minOf(bytes.size, size - 1)
         buf.put(bytes, 0, len)
         for (i in len until size) buf.put(0)

@@ -21,6 +21,7 @@ if [[ ! -d "$TOOLKIT" ]]; then
 fi
 
 python3 "$ROOT/tools/gen_arrows.py"
+FIT3_TOOLKIT_DIR="$TOOLKIT" python3 "$ROOT/tools/gen_vi_font.py"
 mkdir -p "$ROOT/build"
 
 python3 -I "$TOOLKIT/src/f3x/build_f3x.py" \

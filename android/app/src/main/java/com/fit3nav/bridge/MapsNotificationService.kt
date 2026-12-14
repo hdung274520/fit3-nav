@@ -43,10 +43,10 @@ class MapsNotificationService : NotificationListenerService() {
 
         val iconBmp = extractLargeIcon(this, notif)
         val arrow = ArrowDetector.detect(title, text, iconBmp)
-        val cleanTitle = VietnameseAscii.clean(title, 63)
-        val cleanText = VietnameseAscii.clean(text, 63)
+        val cleanTitle = VietnameseAscii.cleanUtf8(title, 63)
+        val cleanText = VietnameseAscii.cleanUtf8(text, 63)
         val (dist, road) = splitMapsTitleAndRoad(cleanTitle, cleanText)
-        val eta = VietnameseAscii.clean(subText, 23)
+        val eta = VietnameseAscii.cleanUtf8(subText, 23)
         val urgent = ArrowDetector.isUrgentDistance(dist)
 
         val prev = lastSent
@@ -85,32 +85,31 @@ class MapsNotificationService : NotificationListenerService() {
 
     private fun splitMapsTitleAndRoad(cleanTitle: String, cleanText: String): Pair<String, String> {
         val distOnlyRe = Regex("^([0-9]+(?:[.,][0-9]+)?\\s*(?:km|m|mi|ft|yd))$", RegexOption.IGNORE_CASE)
-        // Google Maps often combines distance and instruction in EXTRA_TITLE, e.g. "60 m - Re trai"
+        // Google Maps often combines distance and instruction in EXTRA_TITLE, e.g. "60 m - Rẽ trái"
         val sepMatch = Regex("^([0-9]+(?:[.,][0-9]+)?\\s*(?:km|m|mi|ft|yd))\\s*[-/]+\\s*(.+)$", RegexOption.IGNORE_CASE)
             .find(cleanTitle)
         if (sepMatch != null) {
-            val d = sepMatch.groupValues[1].trim().take(23)
+            val d = VietnameseAscii.clean(sepMatch.groupValues[1], 23)
             val tail = sepMatch.groupValues[2].trim()
-            val r = when {
+            val r = VietnameseAscii.cleanUtf8(when {
                 cleanText.isEmpty() -> tail
                 cleanText.equals(tail, ignoreCase = true) -> tail
                 else -> "$tail - $cleanText"
-            }.take(63)
+            }, 63)
             return d to r
         }
         if (distOnlyRe.matches(cleanTitle)) {
-            return cleanTitle.take(23) to cleanText.take(63)
+            return VietnameseAscii.clean(cleanTitle, 23) to VietnameseAscii.cleanUtf8(cleanText, 63)
         }
         if (distOnlyRe.matches(cleanText)) {
-            return cleanText.take(23) to cleanTitle.take(63)
+            return VietnameseAscii.clean(cleanText, 23) to VietnameseAscii.cleanUtf8(cleanTitle, 63)
         }
-        // Title is a plain instruction (e.g. "Di ve huong Tay Bac") -> move it to road card
-        val combined = when {
+        val combined = VietnameseAscii.cleanUtf8(when {
             cleanTitle.isEmpty() -> cleanText
             cleanText.isEmpty() -> cleanTitle
             cleanText.equals(cleanTitle, ignoreCase = true) -> cleanTitle
             else -> "$cleanTitle - $cleanText"
-        }.take(63)
+        }, 63)
         return "NOW" to combined
     }
 

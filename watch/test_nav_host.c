@@ -1,4 +1,4 @@
-/* Host unit tests for Fit3Nav protocol parser, CRC-32, arrow bitmaps, and struct layout. */
+/* Host unit tests for Fit3Nav protocol parser, CRC-32, UTF-8 copying, arrow mirror table, and struct layout. */
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -33,22 +33,33 @@ static void test_layout(void) {
     assert(offsetof(NavPacket, crc32) == 0x7c);
 }
 
+static void test_utf8_copy(void) {
+    char buf[10];
+    /* "Nguyễn" is 8 UTF-8 bytes; must fit in 10-byte buffer */
+    nav_copy_utf8(buf, sizeof buf, "Nguyễn Trãi", 0);
+    assert(strcmp(buf, "Nguyễn ") == 0); /* "Nguyễn " = 9 bytes + NUL = 10, 'T' wouldn't fit or 'T' fits: N(1)g(1)u(1)y(1)ễ(3)n(1) (1)=9, T=10 -> cuts before T */
+
+    /* Cutting right inside a 3-byte Vietnamese char must stop cleanly before it */
+    char small[7];
+    nav_copy_utf8(small, sizeof small, "Nguyễn", 0);
+    assert(strcmp(small, "Nguy") == 0);
+}
+
 static void test_bridge_parse(void) {
     NavView v;
-    assert(nav_parse_bridge("F3N:2:5:42|80 m", "Nguyen Trai|12 min - 3.4 km", &v) == 1);
+    assert(nav_parse_bridge("F3N:2:5:42|80 m", "Nguyễn Trãi|Đến nơi 1:28", &v) == 1);
     assert(v.arrow == ARR_LEFT);
     assert(v.flags == 5);
     assert(v.seq == 42);
     assert(v.src == 1);
     assert(strcmp(v.dist, "80 m") == 0);
-    assert(strcmp(v.road, "Nguyen Trai") == 0);
-    assert(strcmp(v.eta, "12 min - 3.4 km") == 0);
+    assert(strcmp(v.road, "Nguyễn Trãi") == 0);
+    assert(strcmp(v.eta, "Đến nơi 1:28") == 0);
 
-    assert(nav_parse_bridge("F3N:11:1:99|10 m", "Destination", &v) == 1);
+    assert(nav_parse_bridge("F3N:11:1:99|10 m", "Đã đến nơi", &v) == 1);
     assert(v.arrow == ARR_ARRIVE);
     assert(strcmp(v.eta, "") == 0);
 
-    /* Reject malformed inputs */
     assert(nav_parse_bridge("BAD:2:5:42|80 m", "x", &v) == 0);
     assert(nav_parse_bridge("F3N:2:5|80 m", "x", &v) == 0);
     assert(nav_parse_bridge("F3N:abc:1:2|80 m", "x", &v) == 0);
@@ -71,19 +82,18 @@ static void test_packet_crc_and_file(const char *bin_path) {
     pkt.seq = 123;
     pkt.arrow = ARR_ROUNDABOUT;
     pkt.flags = NAV_FLAG_ACTIVE | NAV_FLAG_URGENT;
-    memcpy(pkt.dist, "90 m", 5);
-    memcpy(pkt.road, "Vong xuyen", 11);
-    memcpy(pkt.eta, "5 min", 6);
+    snprintf(pkt.dist, sizeof pkt.dist, "%s", "90 m");
+    snprintf(pkt.road, sizeof pkt.road, "%s", "Vòng xuyến Ngã Sáu");
+    snprintf(pkt.eta, sizeof pkt.eta, "%s", "Đến nơi 1:28");
     pkt.crc32 = crc32_update(0, (const u8 *)&pkt, sizeof(NavPacket) - 4);
 
     NavView v;
     assert(nav_parse_packet(&pkt, &v) == 1);
     assert(v.src == 3 && v.seq == 123 && v.arrow == ARR_ROUNDABOUT);
     assert(strcmp(v.dist, "90 m") == 0);
-    assert(strcmp(v.road, "Vong xuyen") == 0);
-    assert(strcmp(v.eta, "5 min") == 0);
+    assert(strcmp(v.road, "Vòng xuyến Ngã Sáu") == 0);
+    assert(strcmp(v.eta, "Đến nơi 1:28") == 0);
 
-    /* Corrupt 1 bit -> must reject */
     pkt.road[0] ^= 1;
     assert(nav_parse_packet(&pkt, &v) == 0);
 
@@ -102,9 +112,11 @@ static void test_packet_crc_and_file(const char *bin_path) {
 
 static void test_arrows(void) {
     for (int a = 0; a < NAV_ARROW_COUNT; a++) {
+        u8 base = NAV_ARROW_MAP[a][0];
+        assert(base < NAV_ARROW_BASE_COUNT);
         u32 set_bits = 0;
         for (int i = 0; i < NAV_ARROW_BYTES; i++) {
-            u8 b = NAV_ARROWS[a][i];
+            u8 b = NAV_ARROWS[base][i];
             while (b) { set_bits += (b & 1u); b >>= 1; }
         }
         assert(set_bits > 400 && set_bits < 6000);
@@ -113,6 +125,7 @@ static void test_arrows(void) {
 
 int main(int argc, char **argv) {
     test_layout();
+    test_utf8_copy();
     test_bridge_parse();
     test_maps_fallback();
     test_packet_crc_and_file(argc > 1 ? argv[1] : NULL);

@@ -64,6 +64,30 @@ H void nav_copy_ascii(char *dst, u32 cap, const char *src, char stop) {
     dst[i] = 0;
 }
 
+/* Copy UTF-8 string safely without splitting multi-byte sequences at buffer boundary. */
+H void nav_copy_utf8(char *dst, u32 cap, const char *src, char stop) {
+    if (!cap) return;
+    u32 i = 0;
+    while (i + 1 < cap && *src && *src != stop) {
+        u8 c = (u8)*src;
+        if (c < 0x80u) {
+            dst[i++] = (c >= 32u && c < 127u) ? (char)c : ' ';
+            src++;
+        } else {
+            u32 seq_len = (c & 0xe0u) == 0xc0u ? 2u : (c & 0xf0u) == 0xe0u ? 3u : (c & 0xf8u) == 0xf0u ? 4u : 1u;
+            if (seq_len == 1u) { src++; continue; } /* stray continuation/invalid byte */
+            u32 ok = 1;
+            for (u32 k = 1; k < seq_len; k++) {
+                if (((u8)src[k] & 0xc0u) != 0x80u) { ok = 0; break; }
+            }
+            if (!ok) { src++; continue; }
+            if (i + seq_len >= cap) break; /* would truncate mid-codepoint */
+            for (u32 k = 0; k < seq_len; k++) dst[i++] = *src++;
+        }
+    }
+    dst[i] = 0;
+}
+
 H const char *nav_parse_u32(const char *p, u32 *out, int *ok) {
     u32 v = 0;
     int any = 0;
@@ -112,8 +136,8 @@ H int nav_parse_bridge(const char *title, const char *text, NavView *out) {
 
     const char *bar = text;
     while (*bar && *bar != '|') bar++;
-    nav_copy_ascii(out->road, NAV_ROAD_MAX, text, '|');
-    if (*bar == '|') nav_copy_ascii(out->eta, NAV_ETA_MAX, bar + 1, 0);
+    nav_copy_utf8(out->road, NAV_ROAD_MAX, text, '|');
+    if (*bar == '|') nav_copy_utf8(out->eta, NAV_ETA_MAX, bar + 1, 0);
     return 1;
 }
 
@@ -125,7 +149,7 @@ H int nav_parse_maps_raw(u32 notice_seq, const char *title, const char *text, Na
     out->flags = NAV_FLAG_ACTIVE;
     out->src = 2;
     nav_copy_ascii(out->dist, NAV_DIST_MAX, title, 0);
-    nav_copy_ascii(out->road, NAV_ROAD_MAX, text, 0);
+    nav_copy_utf8(out->road, NAV_ROAD_MAX, text, 0);
     out->arrow = nav_infer_arrow_ascii(out->road[0] ? out->road : out->dist);
     return 1;
 }
@@ -141,8 +165,8 @@ H int nav_parse_packet(const NavPacket *pkt, NavView *out) {
     out->flags = pkt->flags;
     out->src = 3;
     nav_copy_ascii(out->dist, NAV_DIST_MAX, pkt->dist, 0);
-    nav_copy_ascii(out->road, NAV_ROAD_MAX, pkt->road, 0);
-    nav_copy_ascii(out->eta, NAV_ETA_MAX, pkt->eta, 0);
+    nav_copy_utf8(out->road, NAV_ROAD_MAX, pkt->road, 0);
+    nav_copy_utf8(out->eta, NAV_ETA_MAX, pkt->eta, 0);
     return 1;
 }
 

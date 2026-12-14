@@ -1,4 +1,4 @@
-/* Fit3Nav v2.0: Automotive OLED Cockpit (.f3x) for Samsung Galaxy Fit3 (SM-R390, R390XXU0AZA3).
+/* Fit3Nav v2.1: Automotive OLED Cockpit (.f3x) with full Vietnamese UTF-8 font support.
  *
  * Dual-transport receiver:
  *   1. RFCOMM Ch.29 (/user/nav.dat): reads 128-byte CRC-checked packet pushed by Fit3Nav Bridge.
@@ -9,6 +9,16 @@
 #include "ui.h"
 #include "nav_arrows.h"
 #include "nav_proto.h"
+
+#if defined(__has_include)
+#if __has_include("vi_font.h")
+#include "vi_font.h"
+#define FT_VI (&FONT_VI)
+#endif
+#endif
+#ifndef FT_VI
+#define FT_VI ROBOTO_MEDIUM(8) /* 24 px ASCII fallback when building without generated vi_font.h */
+#endif
 
 #define NAV_FILE_PATH   "/user/nav.dat"
 #define NAV_PKG_BRIDGE  "com.fit3nav.bridge"
@@ -28,7 +38,6 @@
 #define FT_TINY    ROBOTO_MEDIUM(10) /* 20 px ASCII */
 
 /* High-contrast OLED Cockpit palette (RGB565) */
-#define C_OLED_BG    0x0000
 #define C_SURFACE    0x10a3 /* #12161C */
 #define C_SURFACE_2  0x18e4 /* #161B22 */
 #define C_BORDER_OFF 0x2146 /* #242A33 */
@@ -74,6 +83,12 @@ static const char *const ARROW_HINTS[NAV_ARROW_COUNT] = {
 
 static u32 nav_strlen(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 
+static u8 rev8(u8 b) {
+    b = (u8)(((b & 0xf0u) >> 4) | ((b & 0x0fu) << 4));
+    b = (u8)(((b & 0xccu) >> 2) | ((b & 0x33u) << 2));
+    return (u8)(((b & 0xaau) >> 1) | ((b & 0x55u) << 1));
+}
+
 static void set_str(lv_obj_t *lab, char *cache, u32 cap, const char *s) {
     u32 i = 0;
     while (i + 1 < cap && s[i] && cache[i] == s[i]) i++;
@@ -83,7 +98,7 @@ static void set_str(lv_obj_t *lab, char *cache, u32 cap, const char *s) {
     lv_label_set_text(lab, cache);
 }
 
-/* Unpack 1-bit 96x96 arrow into LV_IMG_CF_INDEXED_4BIT buffer with dynamic cockpit accent. */
+/* Unpack 1-bit 96x96 arrow (mirroring horizontally when needed) into 4-bit indexed buffer. */
 static void nav_draw_arrow(NavApp *s, u8 arrow, u8 tone) {
     if (arrow >= NAV_ARROW_COUNT) arrow = ARR_NONE;
     if (s->last_arrow == arrow && s->last_tone == tone) return;
@@ -91,21 +106,27 @@ static void nav_draw_arrow(NavApp *s, u8 arrow, u8 tone) {
     s->last_tone = tone;
 
     fill8(s->arrow_buf, 0, 64);
-    u8 r = 0x00, g = 0xe6, b = 0x76; /* emerald green */
-    if (tone == 0) { r = 0x6b; g = 0x77; b = 0x85; }      /* idle slate */
-    else if (tone == 2) { r = 0xff; g = 0xc1; b = 0x07; } /* urgent amber */
-    else if (tone == 3) { r = 0x29; g = 0xb6; b = 0xf6; } /* roundabout / arrive cyan */
+    u8 r = 0x00, g = 0xe6, b = 0x76;
+    if (tone == 0) { r = 0x6b; g = 0x77; b = 0x85; }
+    else if (tone == 2) { r = 0xff; g = 0xc1; b = 0x07; }
+    else if (tone == 3) { r = 0x29; g = 0xb6; b = 0xf6; }
     s->arrow_buf[4] = b; s->arrow_buf[5] = g; s->arrow_buf[6] = r; s->arrow_buf[7] = 0xff;
 
-    const u8 *src = NAV_ARROWS[arrow];
+    const u8 base = NAV_ARROW_MAP[arrow][0];
+    const u8 flip = NAV_ARROW_MAP[arrow][1];
+    const u8 *src = NAV_ARROWS[base];
     u8 *dst = s->arrow_buf + 64;
-    for (u32 i = 0; i < NAV_ARROW_BYTES; i++) {
-        u8 bits = src[i];
-        dst[0] = (u8)(((bits & 0x80u) ? 0x10u : 0u) | ((bits & 0x40u) ? 0x01u : 0u));
-        dst[1] = (u8)(((bits & 0x20u) ? 0x10u : 0u) | ((bits & 0x10u) ? 0x01u : 0u));
-        dst[2] = (u8)(((bits & 0x08u) ? 0x10u : 0u) | ((bits & 0x04u) ? 0x01u : 0u));
-        dst[3] = (u8)(((bits & 0x02u) ? 0x10u : 0u) | ((bits & 0x01u) ? 0x01u : 0u));
-        dst += 4;
+
+    for (u32 y = 0; y < NAV_ARROW_H; y++) {
+        const u8 *row = src + y * NAV_ARROW_STRIDE;
+        for (u32 col = 0; col < NAV_ARROW_STRIDE; col++) {
+            u8 bits = flip ? rev8(row[NAV_ARROW_STRIDE - 1u - col]) : row[col];
+            dst[0] = (u8)(((bits & 0x80u) ? 0x10u : 0u) | ((bits & 0x40u) ? 0x01u : 0u));
+            dst[1] = (u8)(((bits & 0x20u) ? 0x10u : 0u) | ((bits & 0x10u) ? 0x01u : 0u));
+            dst[2] = (u8)(((bits & 0x08u) ? 0x10u : 0u) | ((bits & 0x04u) ? 0x01u : 0u));
+            dst[3] = (u8)(((bits & 0x02u) ? 0x10u : 0u) | ((bits & 0x01u) ? 0x01u : 0u));
+            dst += 4;
+        }
     }
     lv_img_set_src(s->img, &s->arrow_dsc);
     lv_obj_invalidate(s->img);
@@ -133,7 +154,6 @@ static void nav_render(NavApp *s) {
     set_text_color(s->l_hint, active ? accent : C_SLATE);
     set_str(s->l_hint, s->c_hint, TXT_MAX, active ? ARROW_HINTS[arrow] : "READY");
 
-    /* Top status pills */
     const char *src_txt = !phone_linked() ? "NO BT"
                         : !active ? "WAIT"
                         : s->cur.src == 3 ? "SPP"
@@ -147,7 +167,6 @@ static void nav_render(NavApp *s) {
     set_text_color(s->l_awake, s->awake ? C_AMBER : C_SLATE);
     set_str(s->l_awake, s->c_awake, TXT_MAX, s->awake ? "AWAKE" : "AUTO");
 
-    /* Distance readout with 3-tier dynamic size fallback */
     const char *dist_str = active && s->cur.dist[0] ? s->cur.dist : "--";
     u32 dlen = nav_strlen(dist_str);
     u8 want_tier = dlen > 12u ? 2u : dlen > 8u ? 1u : 0u;
@@ -159,12 +178,11 @@ static void nav_render(NavApp *s) {
     set_text_color(s->l_dist, dist_col);
     set_str(s->l_dist, s->c_dist, NAV_DIST_MAX, dist_str);
 
-    /* Road card & ETA */
-    const char *road_str = active ? s->cur.road : "Open Google Maps";
+    const char *road_str = active ? s->cur.road : "Mở Google Maps";
     set_text_color(s->l_road, active ? C_WHITE : C_SLATE);
     set_str(s->l_road, s->c_road, NAV_ROAD_MAX, road_str);
 
-    const char *eta_str = active ? s->cur.eta : "Tap arrow: keep on";
+    const char *eta_str = active ? s->cur.eta : "Chạm icon: giữ sáng";
     set_str(s->l_eta, s->c_eta, NAV_ETA_MAX, eta_str);
 }
 
@@ -181,7 +199,6 @@ static void nav_apply(NavApp *s, const NavView *v) {
     nav_render(s);
 }
 
-/* Scan Fit3 RAM notice groups 0..63 (pure RAM read). */
 static int nav_poll_ram(NavApp *s, NavView *out) {
     int found_bridge = 0, found_maps = 0;
     u32 best_b_seq = 0, best_m_seq = 0;
@@ -233,7 +250,6 @@ static void nav_tick(lv_timer_t *t) {
     if (s->awake) keep_screen_ping();
 
     NavView v;
-    /* Prioritize RFCOMM /user/nav.dat (checked every 1 s) */
     if ((s->ticks & 1u) == 0 && nav_poll_file(&v) && (v.seq != s->last_file_seq || !s->has_data)) {
         s->last_file_seq = v.seq;
         nav_apply(s, &v);
@@ -275,7 +291,6 @@ static void *nav_create(lv_obj_t *root) {
     s->arrow_dsc.data_size = ARROW_BUF_BYTES;
     s->arrow_dsc.data = s->arrow_buf;
 
-    /* Top cockpit status pills */
     s->p_src = mk_box(root, 4, 6, 86, 26, 100, C_SURFACE_2);
     s->l_src = mk_text(s->p_src, 0, 2, 86, FT_TINY, C_SLATE, ALIGN_CENTER, "WAIT");
     lv_obj_clear_flag(s->p_src, FL_CLICKABLE);
@@ -286,7 +301,6 @@ static void *nav_create(lv_obj_t *root) {
     lv_obj_add_event_cb(s->p_awake, nav_click, 0, s);
     lv_obj_clear_flag(s->l_awake, FL_CLICKABLE);
 
-    /* Hero maneuver card with dynamic glowing border */
     s->card_outer = mk_box(root, 2, 38, 252, 150, 28, C_BORDER_OFF);
     lv_obj_add_event_cb(s->card_outer, nav_click, 0, s);
     s->card_inner = mk_box(s->card_outer, 4, 4, 244, 142, 24, C_SURFACE);
@@ -299,19 +313,16 @@ static void *nav_create(lv_obj_t *root) {
     s->l_hint = mk_text(s->card_inner, 8, 114, 228, FT_TINY, C_SLATE, ALIGN_CENTER, "READY");
     lv_obj_clear_flag(s->l_hint, FL_CLICKABLE);
 
-    /* Giant distance readout */
     s->l_dist = mk_text(root, 4, 194, 248, FT_DIST, C_WHITE, ALIGN_CENTER, "--");
 
-    /* Road / maneuver card */
     s->road_box = mk_box(root, 4, 254, 248, 102, 20, C_SURFACE_2);
     lv_obj_clear_flag(s->road_box, FL_CLICKABLE);
-    s->l_road = mk_text(s->road_box, 8, 12, 232, FT_ROAD, C_SLATE, ALIGN_CENTER, "Open Google Maps");
-    lv_obj_set_size(s->l_road, 232, 78);
+    s->l_road = mk_text(s->road_box, 8, 10, 232, FT_VI, C_SLATE, ALIGN_CENTER, "Mở Google Maps");
+    lv_obj_set_size(s->l_road, 232, 82);
     lv_label_set_long_mode(s->l_road, 0);
     lv_obj_clear_flag(s->l_road, FL_CLICKABLE);
 
-    /* ETA footer */
-    s->l_eta = mk_text(root, 8, 366, 240, FT_TINY, C_SLATE, ALIGN_CENTER, "Tap arrow: keep on");
+    s->l_eta = mk_text(root, 8, 364, 240, FT_VI, C_SLATE, ALIGN_CENTER, "Chạm icon: giữ sáng");
 
     nav_render(s);
     s->timer = lv_timer_create(nav_tick, 500, s);
