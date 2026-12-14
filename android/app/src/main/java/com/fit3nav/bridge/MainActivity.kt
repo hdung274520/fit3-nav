@@ -5,10 +5,13 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -25,8 +28,11 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var tvPermStatus: TextView
-    private lateinit var tvPreview: TextView
+    private lateinit var pillListener: TextView
+    private lateinit var pillBt: TextView
+    private lateinit var pillNotif: TextView
+    private lateinit var cardPerms: View
+    private lateinit var watchMirror: WatchPreviewView
     private lateinit var tvLog: TextView
     private lateinit var etMac: EditText
     private lateinit var rgMode: RadioGroup
@@ -51,14 +57,28 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        tvPermStatus = findViewById(R.id.tvPermStatus)
-        tvPreview = findViewById(R.id.tvPreview)
+        pillListener = findViewById(R.id.pillListener)
+        pillBt = findViewById(R.id.pillBt)
+        pillNotif = findViewById(R.id.pillNotif)
+        cardPerms = findViewById(R.id.cardPerms)
+        watchMirror = findViewById(R.id.watchMirror)
         tvLog = findViewById(R.id.tvLog)
         etMac = findViewById(R.id.etMac)
         rgMode = findViewById(R.id.rgMode)
 
         val resolvedMac = Fit3RfcommClient.resolveFit3Mac(this, NavPrefs.getMac(this))
         etMac.setText(resolvedMac)
+        etMac.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val txt = s?.toString()?.trim()?.uppercase().orEmpty()
+                if (txt.matches(Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) {
+                    NavPrefs.setMac(this@MainActivity, txt)
+                }
+            }
+        })
+
         when (NavPrefs.getMode(this)) {
             TransportMode.BRIDGE -> findViewById<RadioButton>(R.id.rbBridge).isChecked = true
             TransportMode.RFCOMM -> findViewById<RadioButton>(R.id.rbRfcomm).isChecked = true
@@ -67,16 +87,20 @@ class MainActivity : AppCompatActivity() {
 
         rgMode.setOnCheckedChangeListener { _, id ->
             val mode = when (id) {
-                R.id.rbRfcomm -> TransportMode.RFCOMM
+                R.id.rbBridge -> TransportMode.BRIDGE
                 R.id.rbBoth -> TransportMode.BOTH
-                else -> TransportMode.BRIDGE
+                else -> TransportMode.RFCOMM
             }
             NavPrefs.setMode(this, mode)
+            refreshUi()
         }
 
-        findViewById<Button>(R.id.btnListenerPerm).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
+        val openListener = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        pillListener.setOnClickListener { openListener() }
+        pillBt.setOnClickListener { requestRuntimePerms() }
+        pillNotif.setOnClickListener { requestRuntimePerms() }
+
+        findViewById<Button>(R.id.btnListenerPerm).setOnClickListener { openListener() }
         findViewById<Button>(R.id.btnRuntimePerm).setOnClickListener { requestRuntimePerms() }
         findViewById<Button>(R.id.btnAppInfo).setOnClickListener { openAppInfo() }
         findViewById<Button>(R.id.btnPickBt).setOnClickListener { pickPairedWatch() }
@@ -141,24 +165,28 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun stylePill(tv: TextView, label: String, ok: Boolean) {
+        tv.text = if (ok) "$label: OK" else "$label: !"
+        tv.setTextColor(if (ok) Color.parseColor("#00E676") else Color.parseColor("#FFC107"))
+    }
+
     private fun refreshUi() {
         val listenerOk = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val notifOk = Build.VERSION.SDK_INT < 33 || hasPerm(Manifest.permission.POST_NOTIFICATIONS)
         val btOk = Build.VERSION.SDK_INT < 31 || hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
-        tvPermStatus.text = "Listener: ${if (listenerOk) "OK" else "MISSING"}  |  Notif: ${if (notifOk) "OK" else "MISSING"}  |  BT: ${if (btOk) "OK" else "MISSING"}"
+
+        stylePill(pillListener, "Maps", listenerOk)
+        stylePill(pillBt, "BT", btOk)
+        stylePill(pillNotif, "Notif", notifOk)
+        cardPerms.visibility = if (listenerOk && notifOk && btOk) View.GONE else View.VISIBLE
 
         if (btOk && etMac.text.isNullOrBlank()) {
             val autoMac = Fit3RfcommClient.resolveFit3Mac(this, "")
             if (autoMac.isNotEmpty()) etMac.setText(autoMac)
         }
 
-        val cur = NavBus.latest
-        tvPreview.text = if (cur == null) {
-            "Waiting for Google Maps...\n(Tap 'Send Test Turn' to test watch)"
-        } else {
-            "${cur.arrow.symbol}  ${cur.distance}   [${cur.arrow.name}]\n${cur.road}\n${cur.eta}\n\nBridge title: ${NavPacketCodec.formatBridgeTitle(cur)}"
-        }
-        tvLog.text = "Status: ${NavBus.status}"
+        watchMirror.update(NavBus.latest, NavPrefs.getMode(this))
+        tvLog.text = NavBus.status
     }
 
     private fun hasPerm(p: String) =

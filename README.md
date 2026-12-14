@@ -1,13 +1,13 @@
 # Fit3Nav — App Chỉ Đường Chuyên Dụng Cho Galaxy Fit3 + Galaxy A36 5G
 
-Hiển thị **mũi tên rẽ lớn (96×96)**, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** lấy dữ liệu trực tiếp từ Google Maps trên **Galaxy A36 5G**.
+Giao diện **Automotive OLED Cockpit** (v2.0.0) hiển thị **mũi tên rẽ lớn (96×96)** với khung viền đổi màu theo độ khẩn cấp, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** lấy dữ liệu Google Maps từ **Galaxy A36 5G**, kèm **Live Watch Mirror** ngay trên điện thoại.
 
 ## Kiến trúc Dual Transport
 
 | Chế độ | Cơ chế thật trên Fit3 | Ưu điểm | Lưu ý |
 |---|---|---|---|
-| **Notification Bridge (Mặc định)** | App Android đẩy thông báo im lặng định dạng `F3N:...` → Galaxy Wearable đồng bộ vào RAM Fit3 → app `.f3x` quét bảng thông báo RAM (`0x2c0ed1f8`) mỗi 0.5s | **Không ghi NAND**, **không xung đột Galaxy Wearable**, an toàn Bluetooth, cập nhật ~0.5s | Bật quyền thông báo cho **Fit3Nav Bridge** trong Galaxy Wearable |
-| **RFCOMM Ch.29 (Tùy chọn)** | App Android kết nối UUID `db764ac8-4b08-7f25-aafe-59d03c27bae3` (ch.29) ghi gói nhị phân 128 byte `/user/nav.dat` có CRC-32 | Không phụ thuộc thông báo Galaxy Wearable | Cần bản vá `spp`, phải **đóng Galaxy Wearable** khi chạy, tự throttle ≥ 2.5s |
+| **RFCOMM Ch.29 (`SPP` - Mặc định)** | App Android kết nối UUID `db764ac8-4b08-7f25-aafe-59d03c27bae3` (ch.29) ghi gói nhị phân 128 byte `/user/nav.dat` có CRC-32 | Chạy trực tiếp, không bị One UI/Wearable lọc, **chạy song song cùng Galaxy Wearable** (nhờ bản vá `spp` cho phép client thứ 2) | Tự động nhận diện MAC Fit3; cập nhật mỗi ≥ 1.5s khi nội dung đổi |
+| **Notification Bridge (Tùy chọn)** | App Android đẩy thông báo định dạng `F3N:...` → app `.f3x` quét RAM Fit3 (`0x2c0ed1f8`) | Không ghi NAND | Trên One UI 7 có thể bị Samsung Wearable lọc |
 
 Chi tiết gói tin xem tại [protocol.md](protocol.md).
 
@@ -59,7 +59,16 @@ Trong app **Fit3Nav Bridge**:
    - **Nếu dùng RFCOMM Ch.29**: chọn chế độ RFCOMM, bấm **Pick** để chọn MAC của Galaxy Fit3, và đóng Galaxy Wearable trước khi chạy.
 3. Mở **Fit3Nav** trong Application Hub trên Fit3, rồi bấm **Send Test Turn** trên điện thoại để kiểm tra ngay tại bàn!
 
+### Trả lại app Đồng hồ Thế Giới (World Clock) & Mở nhanh bằng nút cạnh
+Mặc định `fit3-toolkit` đè Application Hub lên **World Clock (`0x2b`)**. Để giữ nguyên Đồng hồ Thế Giới, bạn có thể build lại firmware đặt Hub lên một app ít dùng khác (vd **Calculator** hoặc **Camera Remote**) bằng file `stock-aza3.bin` của bạn:
+```bash
+chmod +x tools/build_firmware_slot.sh
+./tools/build_firmware_slot.sh /path/to/stock-aza3.bin Calculator "Fit3 Hub"
+# Rồi flash file build/hub-calculator.bin (qua PC hoặc tab Debug của fit3-toolkit trên điện thoại)
+```
+Sau đó trên Fit3 vào **Settings → Buttons / Advanced → Double press** chọn app vừa thay (`Calculator` / `Fit3 Hub`) để **bấm đúp nút cạnh hông mở nhanh trong 0.5 giây** mà không cần vào danh sách app.
+
 ### Thao tác trên đồng hồ Fit3
-- **Chạm vào ô mũi tên**: Bật/tắt chế độ giữ sáng màn hình (`AWAKE` / `AUTO`).
+- **Chạm vào ô mũi tên / pill `AWAKE`**: Bật/tắt chế độ giữ sáng màn hình (`AWAKE` / `AUTO`).
 - **Vuốt từ trái sang phải**: Thoát app (tự động khôi phục chế độ tắt màn hình bình thường).
-- **Màu sắc trực quan**: Xanh lá (bình thường), Vàng cam (còn `≤ 100 m`), Xanh dương (vòng xuyến / đã đến nơi).
+- **Màu sắc trực quan**: Xanh lá `#00E676` (bình thường), Vàng cam `#FFC107` (còn `≤ 100 m`), Xanh dương `#29B6F6` (vòng xuyến / đã đến nơi).

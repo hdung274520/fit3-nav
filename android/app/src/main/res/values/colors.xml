@@ -1,0 +1,12 @@
+<resources>
+    <color name="oled_bg">#0B0E14</color>
+    <color name="surface_1">#141922</color>
+    <color name="surface_2">#1C2330</color>
+    <color name="stroke_subtle">#273142</color>
+    <color name="accent_green">#00E676</color>
+    <color name="accent_amber">#FFC107</color>
+    <color name="accent_cyan">#29B6F6</color>
+    <color name="accent_red">#FF5252</color>
+    <color name="text_primary">#F4F7FA</color>
+    <color name="text_muted">#8D99AE</color>
+</resources>

@@ -1,3 +1,10 @@
 <resources>
-    <style name="Theme.Fit3Nav" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <style name="Theme.Fit3Nav" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/oled_bg</item>
+        <item name="android:statusBarColor">@color/oled_bg</item>
+        <item name="android:navigationBarColor">@color/oled_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">@color/accent_green</item>
+        <item name="colorAccent">@color/accent_green</item>
+    </style>
 </resources>
