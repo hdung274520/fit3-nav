@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Fit3Nav" parent="Theme.AppCompat.DayNight.DarkActionBar" />
+</resources>

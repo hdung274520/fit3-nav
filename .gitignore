@@ -1,0 +1,15 @@
+build/
+third_party/
+*.f3x
+*.o
+*.elf
+*.bin
+.env
+.env.*
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/build/
+android/build/
+__pycache__/
+*.pyc

@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Generate 96x96 1-bit maneuver arrow bitmaps (watch/nav_arrows.h) and 64x64 RGBA app icon (watch/fit3nav_icon.png).
+Zero external dependencies (pure Python stdlib).
+"""
+import math, os, struct, zlib
+
+W = H = 96
+ROW_BYTES = W // 8
+
+
+def new_buf(w=W, h=H):
+    return bytearray(w * h)
+
+
+def px(buf, x, y, w=W, h=H, v=1):
+    if 0 <= x < w and 0 <= y < h:
+        buf[y * w + x] = v
+
+
+def fill_circle(buf, cx, cy, r, w=W, h=H, v=1):
+    r2 = r * r
+    for y in range(max(0, int(cy - r - 1)), min(h, int(cy + r + 2))):
+        for x in range(max(0, int(cx - r - 1)), min(w, int(cx + r + 2))):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r2:
+                buf[y * w + x] = v
+
+
+def draw_thick_line(buf, x0, y0, x1, y1, radius, w=W, h=H, v=1):
+    dx, dy = x1 - x0, y1 - y0
+    steps = max(1, int(math.hypot(dx, dy) * 2))
+    for i in range(steps + 1):
+        t = i / steps
+        fill_circle(buf, x0 + dx * t, y0 + dy * t, radius, w, h, v)
+
+
+def fill_poly(buf, pts, w=W, h=H, v=1):
+    ys = [p[1] for p in pts]
+    ymin, ymax = max(0, int(min(ys))), min(h - 1, int(math.ceil(max(ys))))
+    n = len(pts)
+    for y in range(ymin, ymax + 1):
+        xs = []
+        for i in range(n):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % n]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+        xs.sort()
+        for i in range(0, len(xs) - 1, 2):
+            for x in range(max(0, int(math.floor(xs[i]))), min(w, int(math.ceil(xs[i + 1])) + 1)):
+                buf[y * w + x] = v
+
+
+def draw_arrowhead(buf, tip_x, tip_y, angle_deg, length=28, half_w=22):
+    rad = math.radians(angle_deg)
+    bx = tip_x - math.cos(rad) * length
+    by = tip_y - math.sin(rad) * length
+    px_v = -math.sin(rad) * half_w
+    py_v = math.cos(rad) * half_w
+    fill_poly(buf, [(tip_x, tip_y), (bx + px_v, by + py_v), (bx - px_v, by - py_v)])
+
+
+def draw_arc(buf, cx, cy, r, deg_start, deg_end, thick, v=1):
+    steps = max(16, int(abs(deg_end - deg_start) * 2))
+    for i in range(steps + 1):
+        a = math.radians(deg_start + (deg_end - deg_start) * i / steps)
+        fill_circle(buf, cx + math.cos(a) * r, cy + math.sin(a) * r, thick, v=v)
+
+
+def mirror_x(buf):
+    out = bytearray(W * H)
+    for y in range(H):
+        for x in range(W):
+            out[y * W + (W - 1 - x)] = buf[y * W + x]
+    return out
+
+
+def make_none():
+    # Navigation chevron / compass pointer
+    b = new_buf()
+    fill_poly(b, [(48, 12), (80, 82), (48, 66), (16, 82)])
+    fill_poly(b, [(48, 30), (65, 68), (48, 59), (31, 68)], v=0)
+    return b
+
+
+def make_straight():
+    b = new_buf()
+    draw_thick_line(b, 48, 84, 48, 32, 8)
+    draw_arrowhead(b, 48, 10, -90, 28, 24)
+    return b
+
+
+def make_left():
+    b = new_buf()
+    draw_thick_line(b, 64, 84, 64, 42, 8)
+    draw_arc(b, 50, 42, 14, -90, 0, 8)
+    draw_thick_line(b, 50, 28, 28, 28, 8)
+    draw_arrowhead(b, 10, 28, 180, 26, 22)
+    return b
+
+
+def make_slight_left():
+    b = new_buf()
+    draw_thick_line(b, 60, 84, 60, 52, 8)
+    draw_thick_line(b, 60, 52, 34, 26, 8)
+    draw_arrowhead(b, 20, 12, -135, 26, 22)
+    return b
+
+
+def make_sharp_left():
+    b = new_buf()
+    draw_thick_line(b, 66, 84, 66, 30, 8)
+    draw_thick_line(b, 66, 30, 28, 62, 8)
+    draw_arrowhead(b, 16, 72, 138, 25, 21)
+    return b
+
+
+def make_uturn_left():
+    b = new_buf()
+    draw_thick_line(b, 68, 84, 68, 36, 8)
+    draw_arc(b, 48, 36, 20, 180, 360, 8)
+    draw_thick_line(b, 28, 36, 28, 60, 8)
+    draw_arrowhead(b, 28, 80, 90, 25, 21)
+    return b
+
+
+def make_roundabout():
+    b = new_buf()
+    draw_arc(b, 48, 48, 22, 0, 360, 6)
+    draw_thick_line(b, 48, 86, 48, 70, 6)
+    draw_thick_line(b, 48, 26, 48, 18, 6)
+    draw_arrowhead(b, 48, 6, -90, 18, 16)
+    return b
+
+
+def make_arrive():
+    # Map pin with hollow center
+    b = new_buf()
+    fill_circle(b, 48, 36, 26)
+    fill_poly(b, [(24, 46), (72, 46), (48, 86)])
+    fill_circle(b, 48, 36, 11, v=0)
+    return b
+
+
+def pack_1bit(buf):
+    out = bytearray(H * ROW_BYTES)
+    for y in range(H):
+        for x in range(W):
+            if buf[y * W + x]:
+                out[y * ROW_BYTES + (x >> 3)] |= 0x80 >> (x & 7)
+    return bytes(out)
+
+
+def write_arrows_header(path):
+    left = make_left()
+    sleft = make_slight_left()
+    shleft = make_sharp_left()
+    utleft = make_uturn_left()
+    arrows = [
+        ("NONE", make_none()),
+        ("STRAIGHT", make_straight()),
+        ("LEFT", left),
+        ("RIGHT", mirror_x(left)),
+        ("SLIGHT_LEFT", sleft),
+        ("SLIGHT_RIGHT", mirror_x(sleft)),
+        ("SHARP_LEFT", shleft),
+        ("SHARP_RIGHT", mirror_x(shleft)),
+        ("UTURN_LEFT", utleft),
+        ("UTURN_RIGHT", mirror_x(utleft)),
+        ("ROUNDABOUT", make_roundabout()),
+        ("ARRIVE", make_arrive()),
+    ]
+    lines = [
+        "/* Auto-generated by tools/gen_arrows.py — 12 crisp 96x96 1-bit maneuver arrows. */",
+        "#ifndef FIT3NAV_ARROWS_H",
+        "#define FIT3NAV_ARROWS_H",
+        "",
+        "#define NAV_ARROW_W 96",
+        "#define NAV_ARROW_H 96",
+        "#define NAV_ARROW_STRIDE 12",
+        "#define NAV_ARROW_BYTES (NAV_ARROW_H * NAV_ARROW_STRIDE)",
+        "#define NAV_ARROW_COUNT 12",
+        "",
+        "enum {",
+    ]
+    for idx, (name, _) in enumerate(arrows):
+        lines.append(f"    ARR_{name} = {idx},")
+    lines += [
+        "};",
+        "",
+        "static const u8 NAV_ARROWS[NAV_ARROW_COUNT][NAV_ARROW_BYTES] = {",
+    ]
+    for name, buf in arrows:
+        packed = pack_1bit(buf)
+        lines.append(f"    /* {name} */")
+        lines.append("    {")
+        for off in range(0, len(packed), 16):
+            chunk = ",".join(f"0x{b:02x}" for b in packed[off:off + 16])
+            lines.append(f"        {chunk},")
+        lines.append("    },")
+    lines += ["};", "", "#endif", ""]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print(f"wrote {path} ({len(arrows)} arrows, {len(arrows) * H * ROW_BYTES} bytes)")
+
+
+def write_png_rgba(path, w, h, rgba):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        raw.extend(rgba[y * w * 4:(y + 1) * w * 4])
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + chunk(b"IEND", b"")
+    )
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def write_app_icon(path):
+    # 64x64 RGBA PNG: emerald green rounded circle with white navigation arrow
+    w = h = 64
+    rgba = bytearray(w * h * 4)
+    arrow = new_buf(w, h)
+    fill_poly(arrow, [(32, 10), (50, 50), (32, 41), (14, 50)], w, h, 1)
+    for y in range(h):
+        for x in range(w):
+            dist = math.hypot(x - 31.5, y - 31.5)
+            idx = (y * w + x) * 4
+            if dist <= 30.0:
+                if arrow[y * w + x]:
+                    rgba[idx:idx + 4] = bytes((255, 255, 255, 255))
+                else:
+                    rgba[idx:idx + 4] = bytes((0, 168, 107, 255))
+            else:
+                rgba[idx:idx + 4] = bytes((0, 0, 0, 0))
+    write_png_rgba(path, w, h, rgba)
+    print(f"wrote {path} (64x64 RGBA PNG)")
+
+
+if __name__ == "__main__":
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    watch_dir = os.path.join(root, "watch")
+    os.makedirs(watch_dir, exist_ok=True)
+    write_arrows_header(os.path.join(watch_dir, "nav_arrows.h"))
+    write_app_icon(os.path.join(watch_dir, "fit3nav_icon.png"))

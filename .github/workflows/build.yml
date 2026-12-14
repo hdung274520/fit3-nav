@@ -1,0 +1,67 @@
+name: Build Fit3Nav (.f3x + APK)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-watch:
+    name: Build Watch App (fit3nav.f3x)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM toolchain and Python image libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi python3-numpy python3-pil
+
+      - name: Run host protocol & CRC unit tests
+        run: |
+          python3 tools/send_test_nav.py --seq 77 --arrow left --dist "150 m" --road "Nguyen Trai" --eta "10 min - 2.8 km" --dump /tmp/test_nav.dat
+          gcc -Wall -Wextra -Werror watch/test_nav_host.c -o /tmp/test_nav_host
+          /tmp/test_nav_host /tmp/test_nav.dat
+
+      - name: Build and validate fit3nav.f3x
+        run: |
+          chmod +x tools/build_watch.sh
+          ./tools/build_watch.sh
+
+      - name: Upload fit3nav.f3x
+        uses: actions/upload-artifact@v4
+        with:
+          name: fit3nav-watch-f3x
+          path: build/fit3nav.f3x
+
+  build-android:
+    name: Build Android App (Fit3NavBridge APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p build
+          cp android/app/build/outputs/apk/debug/app-debug.apk build/Fit3NavBridge-debug.apk
+
+      - name: Upload Fit3NavBridge-debug.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: fit3nav-android-apk
+          path: build/Fit3NavBridge-debug.apk
