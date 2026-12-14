@@ -1,9 +1,13 @@
-name: Build Fit3Nav (.f3x + APK)
+name: Build & Release Fit3Nav (.f3x + Release APK)
 
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-watch:
@@ -35,7 +39,7 @@ jobs:
           path: build/fit3nav.f3x
 
   build-android:
-    name: Build Android App (Fit3NavBridge APK)
+    name: Build Android Release APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,17 +55,71 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon
-
-      - name: Prepare APK artifact
+      - name: Decode signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          mkdir -p build
-          cp android/app/build/outputs/apk/debug/app-debug.apk build/Fit3NavBridge-debug.apk
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > /tmp/fit3nav-release.p12
 
-      - name: Upload Fit3NavBridge-debug.apk
+      - name: Build Signed Release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: /tmp/fit3nav-release.p12
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Prepare Release APK artifact
+        run: |
+          rm -f /tmp/fit3nav-release.p12
+          mkdir -p build
+          cp android/app/build/outputs/apk/release/app-release.apk build/Fit3NavBridge-release.apk
+
+      - name: Upload Fit3NavBridge-release.apk
         uses: actions/upload-artifact@v4
         with:
           name: fit3nav-android-apk
-          path: build/Fit3NavBridge-debug.apk
+          path: build/Fit3NavBridge-release.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [ build-watch, build-android ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fit3nav-watch-f3x
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fit3nav-android-apk
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv dist/Fit3NavBridge-release.apk "dist/Fit3NavBridge-${TAG}-release.apk"
+          (cd dist && sha256sum fit3nav.f3x "Fit3NavBridge-${TAG}-release.apk" > SHA256SUMS.txt)
+          {
+            echo "Turn-by-turn Google Maps navigation for Galaxy Fit3 (\`R390XXU0AZA3\`) + Galaxy A36 5G."
+            echo ""
+            echo "### Downloads"
+            echo "- **\`fit3nav.f3x\`** — Native C/LVGL watch app (install via \`fit3-toolkit\` Apps tab or \`tools/install_watch.sh\`)."
+            echo "- **\`Fit3NavBridge-${TAG}-release.apk\`** — Signed Release APK for Android 12–15 (Notification Bridge + optional RFCOMM Ch.29)."
+            echo ""
+            echo "### SHA-256"
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } > dist/NOTES.md
+          gh release create "$TAG" \
+            dist/fit3nav.f3x \
+            "dist/Fit3NavBridge-${TAG}-release.apk" \
+            dist/SHA256SUMS.txt \
+            --title "Fit3Nav ${TAG}" \
+            --notes-file dist/NOTES.md

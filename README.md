@@ -31,12 +31,12 @@ Trên Fit3: **Settings → About band → Software information** (hoặc trong *
 - Phải đúng mã build **`R390XXU0AZA3`** (hiện `fit3-toolkit` chỉ hỗ trợ đúng bản này; khác mã sẽ bị từ chối build để tránh brick).
 - Cài sẵn **Application Hub** từ `yksen/fit3-toolkit` (dùng app Android chính thức của `fit3-toolkit` hoặc lệnh `build_firmware.py` + `f3_flash.py`), rồi mở Application Hub trên đồng hồ **ít nhất 1 lần** để tạo thư mục `/user/hub`.
 
-### Bước 2: Lấy file `fit3nav.f3x` và `Fit3NavBridge-debug.apk`
+### Bước 2: Tải `fit3nav.f3x` và `Fit3NavBridge-*-release.apk`
 
 **Cách nhanh nhất (không cần cài Android Studio hay ARM toolchain):**
-1. Vào tab **Actions** trên GitHub repo này → chọn lần chạy mới nhất của **Build Fit3Nav (.f3x + APK)**.
-2. Tải 2 artifact: `fit3nav-watch-f3x` (`fit3nav.f3x`) và `fit3nav-android-apk` (`Fit3NavBridge-debug.apk`) thẳng về **Galaxy A36 5G**.
-3. Cài `Fit3NavBridge-debug.apk` lên điện thoại, và cài `fit3nav.f3x` lên đồng hồ bằng tab **Apps** của app Android `fit3-toolkit`.
+1. Vào mục **[Releases](https://github.com/hdung274520/fit3-nav/releases/latest)** trên GitHub tải trực tiếp `fit3nav.f3x` và `Fit3NavBridge-v1.0.0-release.apk` về **Galaxy A36 5G** (không cần giải nén zip).
+2. Cài `Fit3NavBridge-v1.0.0-release.apk` lên điện thoại *(nếu Play Protect nhắc chứng chỉ tự ký, chọn **Xem thêm chi tiết → Vẫn cài đặt**; trên Android 15 vào **Cài đặt → Ứng dụng → Fit3Nav Bridge → ⋮ → Cho phép cài đặt bị hạn chế** trước khi bật Notification Access)*.
+3. Cài `fit3nav.f3x` lên đồng hồ bằng tab **Apps** của app Android `fit3-toolkit`.
 
 **Hoặc tự build thủ công trên PC Linux:**
 ```bash
