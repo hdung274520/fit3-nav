@@ -43,8 +43,9 @@ class MapsNotificationService : NotificationListenerService() {
 
         val iconBmp = extractLargeIcon(this, notif)
         val arrow = ArrowDetector.detect(title, text, iconBmp)
-        val dist = VietnameseAscii.clean(title, 23)
-        val road = VietnameseAscii.clean(text, 63)
+        val cleanTitle = VietnameseAscii.clean(title, 63)
+        val cleanText = VietnameseAscii.clean(text, 63)
+        val (dist, road) = splitMapsTitleAndRoad(cleanTitle, cleanText)
         val eta = VietnameseAscii.clean(subText, 23)
         val urgent = ArrowDetector.isUrgentDistance(dist)
 
@@ -80,6 +81,23 @@ class MapsNotificationService : NotificationListenerService() {
         )
         dispatch(this, stop)
         BridgeNotifier.clear(this)
+    }
+
+    private fun splitMapsTitleAndRoad(cleanTitle: String, cleanText: String): Pair<String, String> {
+        // Google Maps often combines distance and instruction in EXTRA_TITLE, e.g. "60 m - Re trai"
+        val sepMatch = Regex("^([0-9]+(?:[.,][0-9]+)?\\s*(?:km|m|mi|ft|yd))\\s*[-/]+\\s*(.+)$", RegexOption.IGNORE_CASE)
+            .find(cleanTitle)
+        if (sepMatch != null) {
+            val d = sepMatch.groupValues[1].trim().take(23)
+            val tail = sepMatch.groupValues[2].trim()
+            val r = when {
+                cleanText.isEmpty() -> tail
+                cleanText.equals(tail, ignoreCase = true) -> tail
+                else -> "$tail - $cleanText"
+            }.take(63)
+            return d to r
+        }
+        return cleanTitle.take(23) to cleanText.take(63)
     }
 
     private fun extractLargeIcon(ctx: Context, notif: Notification): Bitmap? {

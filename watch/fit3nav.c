@@ -24,6 +24,7 @@
 #define keep_screen_lock(en)          F(0x2c224d60, void, (u32))(en)
 
 #define FT_DIST  ROBOTO_MEDIUM(1)  /* 48 px ASCII (digits + letters: "150 m", "1.2 km") */
+#define FT_DIST_MD ROBOTO_MEDIUM(4) /* 36 px ASCII fallback for longer distance strings */
 #define FT_ROAD  ROBOTO_MEDIUM(6)  /* 30 px ASCII */
 #define FT_TINY  ROBOTO_MEDIUM(10) /* 20 px ASCII */
 
@@ -41,9 +42,11 @@ typedef struct {
     u8 rec[0x600];                 /* firmware notice record buffer (0x568 bytes + margin) */
     NavView cur;
     u32 last_ram_seq, last_file_seq, ticks;
-    u8 awake, last_arrow, last_tone, has_data, ram_miss, ram_groups;
+    u8 awake, last_arrow, last_tone, has_data, ram_miss, ram_groups, dist_small;
     char c_src[TXT_MAX], c_awake[TXT_MAX], c_dist[NAV_DIST_MAX], c_road[NAV_ROAD_MAX], c_eta[NAV_ETA_MAX];
 } NavApp;
+
+static u32 nav_strlen(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 
 static void set_str(lv_obj_t *lab, char *cache, u32 cap, const char *s) {
     u32 i = 0;
@@ -111,10 +114,19 @@ static void nav_render(NavApp *s) {
     set_str(s->l_awake, s->c_awake, TXT_MAX, s->awake ? "AWAKE" : "AUTO");
     set_text_color(s->l_awake, s->awake ? C_AMBER : C_MUTED);
 
+    const char *dist_str = active && s->cur.dist[0] ? s->cur.dist : "--";
+    u8 want_small = nav_strlen(dist_str) > 8u ? 1u : 0u;
+    if (want_small != s->dist_small) {
+        s->dist_small = want_small;
+        set_text_font(s->l_dist, want_small ? FT_DIST_MD : FT_DIST);
+        lv_obj_set_pos(s->l_dist, 4, want_small ? 200 : 192);
+    }
     set_text_color(s->l_dist, dist_col);
-    set_str(s->l_dist, s->c_dist, NAV_DIST_MAX, active && s->cur.dist[0] ? s->cur.dist : "--");
-    set_str(s->l_road, s->c_road, NAV_ROAD_MAX, active && s->cur.road[0] ? s->cur.road : "Open Google Maps");
-    set_str(s->l_eta, s->c_eta, NAV_ETA_MAX, active && s->cur.eta[0] ? s->cur.eta : "Tap icon: keep on");
+    set_str(s->l_dist, s->c_dist, NAV_DIST_MAX, dist_str);
+    set_str(s->l_road, s->c_road, NAV_ROAD_MAX,
+            active ? s->cur.road : "Open Google Maps");
+    set_str(s->l_eta, s->c_eta, NAV_ETA_MAX,
+            active ? s->cur.eta : "Tap icon: keep on");
 }
 
 static void nav_apply(NavApp *s, const NavView *v) {
@@ -222,6 +234,7 @@ static void *nav_create(lv_obj_t *root) {
     s->awake = 1;
     s->last_arrow = 0xff;
     s->last_tone = 0xff;
+    s->dist_small = 0xff;
     keep_screen_lock(1);
 
     s->arrow_dsc.hdr = ICON_HDR_I4(NAV_ARROW_W, NAV_ARROW_H);
@@ -241,8 +254,9 @@ static void *nav_create(lv_obj_t *root) {
     /* Distance (48 px Roboto Medium ASCII) */
     s->l_dist = mk_text(root, 4, 194, 248, FT_DIST, C_WHITE, ALIGN_CENTER, "--");
 
-    /* Road / instruction (30 px, wrap up to 2 lines) */
-    s->l_road = mk_text(root, 8, 254, 240, FT_ROAD, C_WHITE, ALIGN_CENTER, "Open Google Maps");
+    /* Road / instruction (30 px, wrap inside fixed bounds above ETA) */
+    s->l_road = mk_text(root, 8, 256, 240, FT_ROAD, C_WHITE, ALIGN_CENTER, "Open Google Maps");
+    lv_obj_set_size(s->l_road, 240, 100);
     lv_label_set_long_mode(s->l_road, 0); /* LV_LABEL_LONG_WRAP */
 
     /* ETA / footer (20 px muted) */
