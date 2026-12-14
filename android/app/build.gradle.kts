@@ -11,8 +11,8 @@ android {
         applicationId = "com.fit3nav.bridge"
         minSdk = 31
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
