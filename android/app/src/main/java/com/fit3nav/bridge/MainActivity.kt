@@ -57,7 +57,8 @@ class MainActivity : AppCompatActivity() {
         etMac = findViewById(R.id.etMac)
         rgMode = findViewById(R.id.rgMode)
 
-        etMac.setText(NavPrefs.getMac(this))
+        val resolvedMac = Fit3RfcommClient.resolveFit3Mac(this, NavPrefs.getMac(this))
+        etMac.setText(resolvedMac)
         when (NavPrefs.getMode(this)) {
             TransportMode.BRIDGE -> findViewById<RadioButton>(R.id.rbBridge).isChecked = true
             TransportMode.RFCOMM -> findViewById<RadioButton>(R.id.rbRfcomm).isChecked = true
@@ -145,6 +146,11 @@ class MainActivity : AppCompatActivity() {
         val notifOk = Build.VERSION.SDK_INT < 33 || hasPerm(Manifest.permission.POST_NOTIFICATIONS)
         val btOk = Build.VERSION.SDK_INT < 31 || hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
         tvPermStatus.text = "Listener: ${if (listenerOk) "OK" else "MISSING"}  |  Notif: ${if (notifOk) "OK" else "MISSING"}  |  BT: ${if (btOk) "OK" else "MISSING"}"
+
+        if (btOk && etMac.text.isNullOrBlank()) {
+            val autoMac = Fit3RfcommClient.resolveFit3Mac(this, "")
+            if (autoMac.isNotEmpty()) etMac.setText(autoMac)
+        }
 
         val cur = NavBus.latest
         tvPreview.text = if (cur == null) {

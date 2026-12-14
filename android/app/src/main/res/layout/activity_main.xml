@@ -68,22 +68,22 @@
             android:layout_height="wrap_content">
 
             <RadioButton
-                android:id="@+id/rbBridge"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Notification Bridge (RAM 0x2c0ed1f8 - Recommended)" />
-
-            <RadioButton
                 android:id="@+id/rbRfcomm"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="RFCOMM Ch.29 (/user/nav.dat - Close Galaxy Wearable)" />
+                android:text="RFCOMM Ch.29 (SPP - Khuyen dung)" />
+
+            <RadioButton
+                android:id="@+id/rbBridge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Notification Bridge (RAM 0x2c0ed1f8)" />
 
             <RadioButton
                 android:id="@+id/rbBoth"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Both (Bridge + RFCOMM)" />
+                android:text="Both (RFCOMM + Bridge)" />
         </RadioGroup>
 
         <TextView

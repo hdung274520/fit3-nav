@@ -46,8 +46,8 @@ object NavPrefs {
     private const val KEY_MAC = "mac"
 
     fun getMode(ctx: android.content.Context): TransportMode {
-        val raw = ctx.getSharedPreferences(PREF, 0).getString(KEY_MODE, TransportMode.BRIDGE.name)
-        return runCatching { TransportMode.valueOf(raw ?: "") }.getOrDefault(TransportMode.BRIDGE)
+        val raw = ctx.getSharedPreferences(PREF, 0).getString(KEY_MODE, TransportMode.RFCOMM.name)
+        return runCatching { TransportMode.valueOf(raw ?: "") }.getOrDefault(TransportMode.RFCOMM)
     }
 
     fun setMode(ctx: android.content.Context, mode: TransportMode) {
