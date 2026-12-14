@@ -17,13 +17,27 @@ class MapsNotificationService : NotificationListenerService() {
 
     private var lastSent: NavData? = null
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        runCatching {
+            activeNotifications?.firstOrNull {
+                it.packageName == MAPS_PKG && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+            }?.let { onNotificationPosted(it) }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName != MAPS_PKG) return
         val notif = sbn.notification ?: return
+        if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = notif.extras ?: return
 
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val title = (extras.getCharSequence(Notification.EXTRA_TITLE)
+            ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG))
+            ?.toString()?.trim().orEmpty()
+        val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            ?.toString()?.trim().orEmpty()
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return
 
@@ -53,6 +67,7 @@ class MapsNotificationService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName != MAPS_PKG) return
+        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         if (lastSent == null) return
         lastSent = null
         val stop = NavData(

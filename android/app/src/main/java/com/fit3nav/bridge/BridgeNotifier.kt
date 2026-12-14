@@ -9,13 +9,18 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Transport A (Default): posts a silent, single-ID notification formatted for Fit3Nav's
- * RAM notice table scanner (0x2c0ed1f8). Enable "Fit3Nav Bridge" notifications in Galaxy Wearable
- * so Samsung's normal BT connection syncs updates instantly with zero NAND wear.
+ * Transport A (Default): posts a non-silent notification (channel muted, vibration off) formatted
+ * for Fit3Nav's RAM notice table scanner (0x2c0ed1f8).
+ *
+ * Note: Samsung Galaxy Wearable drops notifications marked with setSilent(true) or
+ * CATEGORY_NAVIGATION, and may ignore in-place updates on the same ID; rotating between two IDs
+ * ensures Wearable syncs every turn update to Fit3 RAM immediately.
  */
 object BridgeNotifier {
-    private const val CHANNEL_ID = "fit3nav_bridge"
-    private const val NOTIF_ID = 1001
+    private const val CHANNEL_ID = "fit3nav_bridge_v2"
+    private const val ID_A = 1001
+    private const val ID_B = 1002
+    @Volatile private var curId = ID_A
 
     private fun ensureChannel(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -28,6 +33,7 @@ object BridgeNotifier {
                 setSound(null, null)
                 enableVibration(false)
                 enableLights(false)
+                setShowBadge(false)
                 description = "Bridges Google Maps turn data to Galaxy Fit3"
             }
             nm.createNotificationChannel(ch)
@@ -42,21 +48,29 @@ object BridgeNotifier {
         ) return false
 
         val nm = ensureChannel(ctx)
+        val nextId = if (curId == ID_A) ID_B else ID_A
+        val prevId = curId
+        curId = nextId
+
         val notif = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_small)
             .setContentTitle(NavPacketCodec.formatBridgeTitle(nav))
             .setContentText(NavPacketCodec.formatBridgeText(nav))
-            .setSilent(true)
-            .setOnlyAlertOnce(false) // must alert Wearable plugin so updated text syncs to Fit3 RAM
+            .setOnlyAlertOnce(false)
             .setOngoing(false)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        nm.notify(NOTIF_ID, notif)
+
+        nm.notify(nextId, notif)
+        nm.cancel(prevId)
         return true
     }
 
     fun clear(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.cancel(NOTIF_ID)
+        nm.cancel(ID_A)
+        nm.cancel(ID_B)
     }
 }

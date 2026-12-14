@@ -41,7 +41,7 @@ typedef struct {
     u8 rec[0x600];                 /* firmware notice record buffer (0x568 bytes + margin) */
     NavView cur;
     u32 last_ram_seq, last_file_seq, ticks;
-    u8 awake, last_arrow, last_tone, has_data, ram_miss;
+    u8 awake, last_arrow, last_tone, has_data, ram_miss, ram_groups;
     char c_src[TXT_MAX], c_awake[TXT_MAX], c_dist[NAV_DIST_MAX], c_road[NAV_ROAD_MAX], c_eta[NAV_ETA_MAX];
 } NavApp;
 
@@ -95,11 +95,16 @@ static void nav_render(NavApp *s) {
     }
     nav_draw_arrow(s, active ? s->cur.arrow : ARR_NONE, tone);
 
-    const char *src_txt = !phone_linked() ? "NO BT"
-                        : !active ? "WAIT"
-                        : s->cur.src == 3 ? "SPP"
-                        : s->cur.src == 2 ? "MAPS"
-                        : "BRIDGE";
+    char wait_buf[16];
+    const char *src_txt;
+    if (!phone_linked()) src_txt = "NO BT";
+    else if (!active) {
+        char *p = put(wait_buf, "WAIT ");
+        putn(p, s->ram_groups, 1);
+        src_txt = wait_buf;
+    } else {
+        src_txt = s->cur.src == 3 ? "SPP" : s->cur.src == 2 ? "MAPS" : "BRIDGE";
+    }
     set_str(s->l_src, s->c_src, TXT_MAX, src_txt);
     set_text_color(s->l_src, active ? C_GREEN : C_MUTED);
 
@@ -130,12 +135,14 @@ static int nav_poll_ram(NavApp *s, NavView *out) {
     int found_bridge = 0, found_maps = 0;
     u32 best_b_seq = 0, best_m_seq = 0;
     NavView best_b, best_m;
+    u8 groups = 0;
 
     for (u32 g = 0; g < 64u; g++) {
         u8 cnt = 0;
         fill8(s->rec, 0, sizeof s->rec);
         fetch_notice(s->rec, g, 0, &cnt);
         if (!cnt) continue;
+        groups++;
         if (cnt > 1) {
             fill8(s->rec, 0, sizeof s->rec);
             fetch_notice(s->rec, g, (u32)(cnt - 1u), &cnt);
@@ -150,18 +157,18 @@ static int nav_poll_ram(NavApp *s, NavView *out) {
         const char *text = (const char *)(s->rec + 0x25a);
         u32 nseq = *(const u32 *)(s->rec + 0x124);
 
-        if (nav_streq(pkg, NAV_PKG_BRIDGE)) {
-            NavView tmp;
-            if (nav_parse_bridge(title, text, &tmp) && (!found_bridge || tmp.seq >= best_b_seq)) {
+        NavView tmp;
+        if (nav_starts(title, "F3N:") && nav_parse_bridge(title, text, &tmp)) {
+            if (!found_bridge || tmp.seq >= best_b_seq) {
                 best_b_seq = tmp.seq; mcopy(&best_b, &tmp, sizeof tmp); found_bridge = 1;
             }
         } else if (!found_bridge && nav_streq(pkg, NAV_PKG_MAPS)) {
-            NavView tmp;
             if (nav_parse_maps_raw(nseq, title, text, &tmp) && (!found_maps || nseq >= best_m_seq)) {
                 best_m_seq = nseq; mcopy(&best_m, &tmp, sizeof tmp); found_maps = 1;
             }
         }
     }
+    s->ram_groups = groups;
     if (found_bridge) { mcopy(out, &best_b, sizeof best_b); return 1; }
     if (found_maps) { mcopy(out, &best_m, sizeof best_m); return 1; }
     return 0;
