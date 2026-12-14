@@ -118,6 +118,7 @@ jobs:
             echo '```'
           } > dist/NOTES.md
           gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
             dist/fit3nav.f3x \
             "dist/Fit3NavBridge-${TAG}-release.apk" \
             dist/SHA256SUMS.txt \
