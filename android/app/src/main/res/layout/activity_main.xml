@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scrollRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:clipToPadding="false"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Fit3Nav Bridge"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:paddingBottom="6dp" />
 
         <TextView
             android:id="@+id/tvPermStatus"
@@ -16,31 +27,38 @@
             android:textSize="14sp"
             android:paddingBottom="8dp" />
 
+        <Button
+            android:id="@+id/btnListenerPerm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. Notification Access (Doc Google Maps)" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnListenerPerm"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Notification Access" />
 
             <Button
                 android:id="@+id/btnRuntimePerm"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:text="2. Grant BT / Notif" />
+
+            <Button
+                android:id="@+id/btnAppInfo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:layout_marginStart="8dp"
-                android:text="Grant BT / Notif" />
+                android:text="3. App Info (⋮)" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:text="Transport Mode"
             android:textStyle="bold" />
 

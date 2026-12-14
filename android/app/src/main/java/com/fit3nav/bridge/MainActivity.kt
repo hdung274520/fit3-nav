@@ -5,9 +5,11 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioButton
@@ -18,6 +20,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -39,6 +43,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        val root = findViewById<View>(R.id.scrollRoot)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         tvPermStatus = findViewById(R.id.tvPermStatus)
         tvPreview = findViewById(R.id.tvPreview)
@@ -66,6 +77,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         findViewById<Button>(R.id.btnRuntimePerm).setOnClickListener { requestRuntimePerms() }
+        findViewById<Button>(R.id.btnAppInfo).setOnClickListener { openAppInfo() }
         findViewById<Button>(R.id.btnPickBt).setOnClickListener { pickPairedWatch() }
 
         findViewById<Button>(R.id.btnTestSend).setOnClickListener {
@@ -109,6 +121,23 @@ class MainActivity : AppCompatActivity() {
         NavPrefs.setMac(this, etMac.text.toString())
         NavBus.listener = null
         super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refreshUi()
+        if (requestCode == 100 && grantResults.any { it != PackageManager.PERMISSION_GRANTED }) {
+            val anyBlocked = permissions.any { !hasPerm(it) && !ActivityCompat.shouldShowRequestPermissionRationale(this, it) }
+            if (anyBlocked) openAppInfo()
+        }
+    }
+
+    private fun openAppInfo() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+        )
     }
 
     private fun refreshUi() {
