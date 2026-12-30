@@ -70,6 +70,7 @@ object NavBus {
     @Volatile var latest: NavData? = null
     @Volatile var map: ByteArray? = null // MapBlock sent along with every RFCOMM packet; null = no map
     @Volatile var destination: String? = null // name of the place being navigated to
+    @Volatile var google: NavData? = null // current turn of Google Maps while it navigates
     @Volatile var status: String = "Idle"
     @Volatile var listener: (() -> Unit)? = null
 

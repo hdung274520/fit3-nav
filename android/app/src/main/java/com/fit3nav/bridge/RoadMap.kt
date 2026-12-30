@@ -159,7 +159,7 @@ object MapBlock {
     /** Metres of a zoom-14 tile side at this latitude. */
     fun tileMeters(lat: Double) = 40_075_016.686 * cos(lat * PI / 180) / (1 shl RoadTile.ZOOM)
 
-    fun build(roads: List<Road>, lat: Double, lon: Double, bearing: Float, near: Boolean): ByteArray {
+    fun build(roads: List<Road>, lat: Double, lon: Double, bearing: Float, near: Boolean, instruction: String = ""): ByteArray {
         val k = tileMeters(lat) / M_PER_PX
         val cx = RoadTile.tileX(lon)
         val cy = RoadTile.tileY(lat)
@@ -167,9 +167,11 @@ object MapBlock {
         val s = sin(bearing * PI / 180)
         val body = ByteBuffer.allocate(BODY_MAX)
 
+        val next = if (instruction.isEmpty()) null else nextRoad(roads, instruction)
         val runs = mutableListOf<Pair<Int, List<Int>>>()
         for (r in roads) {
-            if (r.cls == 0) continue
+            val cls = if (r.cls == 0 && r.name == next) 4 else r.cls
+            if (cls == 0) continue
             val xy = DoubleArray(r.pts.size)
             for (i in r.pts.indices step 2) {
                 val dx = (r.pts[i] - cx) * k
@@ -177,7 +179,7 @@ object MapBlock {
                 xy[i] = POS_X + dx * c + dy * s
                 xy[i + 1] = POS_Y - dx * s + dy * c
             }
-            clip(xy) { runs += r.cls to it.toList() }
+            clip(xy) { runs += cls to it.toList() }
         }
         // Most important first, then nearest: whatever does not fit is a side street far away.
         fun distance(run: List<Int>) = run.chunked(2).minOf { (x, y) -> hypot((x - POS_X).toDouble(), (y - POS_Y).toDouble()) }
@@ -225,6 +227,17 @@ object MapBlock {
         }
         return name
     }
+
+    /** The longest street name in a Google Maps instruction: Google does not share its route, only this. */
+    private fun nextRoad(roads: List<Road>, instruction: String): String? {
+        val text = " ${words(instruction)} "
+        return roads.map { it.name }.distinct()
+            .filter { val w = words(it); w.length >= 3 && text.contains(" $w ") }
+            .maxByOrNull { it.length }
+    }
+
+    private fun words(s: String) = VietnameseAscii.cleanUtf8(s, 200).lowercase()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().removePrefix("đường ").removePrefix("phố ")
 
     /** Cuts a polyline to the map area and thins points closer than 2 px. */
     private fun clip(p: DoubleArray, emit: (List<Int>) -> Unit) {

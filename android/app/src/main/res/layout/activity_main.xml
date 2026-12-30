@@ -46,7 +46,7 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Galaxy Fit3 Live Navigation • v2.3.0"
+                    android:text="Galaxy Fit3 Live Navigation • v2.4.0"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -180,6 +180,18 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnGoogle"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="Tìm và dẫn bằng Google Maps"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/tvDest"
                 android:layout_width="match_parent"
@@ -205,7 +217,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Hoặc trong Google Maps bấm Chia sẻ → Fit3Nav. Tuyến đường dành cho xe máy."
+                android:text="Bằng Google Maps: đồng hồ nhảy theo chỉ đường của Google, có tránh kẹt xe.\nNút Tìm: app tự dẫn đường xe máy và vẽ cả lộ trình lên bản đồ."
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>

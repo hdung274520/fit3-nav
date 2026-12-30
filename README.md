@@ -1,6 +1,6 @@
 # Fit3Nav — App Chỉ Đường Chuyên Dụng Cho Galaxy Fit3 + Galaxy A36 5G
 
-Giao diện **Automotive OLED Cockpit** (v2.0.0) hiển thị **mũi tên rẽ lớn (96×96)** với khung viền đổi màu theo độ khẩn cấp, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** do app trên **Galaxy A36 5G** tự tính đường (không cần Google Maps), kèm **Live Watch Mirror** ngay trên điện thoại.
+Giao diện **Automotive OLED Cockpit** (v2.0.0) hiển thị **mũi tên rẽ lớn (96×96)** với khung viền đổi màu theo độ khẩn cấp, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** do app trên **Galaxy A36 5G** tự tính đường hoặc theo Google Maps, kèm **Live Watch Mirror** ngay trên điện thoại.
 
 ## Kiến trúc Dual Transport
 
@@ -71,6 +71,8 @@ Sau đó trên Fit3 vào **Settings → Buttons / Advanced → Double press** ch
 1. Cài **cả hai** bản mới: `fit3nav.f3x` lên đồng hồ và APK lên điện thoại; chọn kênh **RFCOMM** (hoặc Cả hai) để có bản đồ.
 2. Trong app điện thoại nhập nơi muốn đến rồi bấm **Tìm**, hoặc trong Google Maps bấm **Chia sẻ → Dẫn đường trên Fit3**. Chọn đúng địa điểm trong danh sách.
 3. Đi. App tự tính lại đường khi bạn đi lệch quá 40 m. Bấm **Dừng dẫn đường** để kết thúc, **Tắt bản đồ** để tắt hẳn GPS.
+
+**Hoặc dẫn bằng Google Maps:** bấm **Tìm và dẫn bằng Google Maps**, tìm và bấm bắt đầu chỉ đường trong Google Maps như bình thường. Đồng hồ nhảy theo thông báo chỉ đường của Google (có tránh kẹt xe). Lần đầu cần bật quyền truy cập thông báo cho Fit3Nav; nếu máy báo "Cài đặt bị hạn chế", vào App Info → ⋮ → Cho phép cài đặt bị hạn chế. Google không chia sẻ lộ trình, nên bản đồ chỉ tô con đường sắp rẽ vào.
 
 - Lộ trình được tô **xanh dương** trên bản đồ, bản đồ xoay theo hướng đi. Khi không dẫn đường, đồng hồ hiện bản đồ, tốc độ và tên đường.
 - Tuyến đường dành cho **xe máy**, tối đa 200 km, không biết tình trạng kẹt xe. Tìm địa điểm chỉ trong Việt Nam.

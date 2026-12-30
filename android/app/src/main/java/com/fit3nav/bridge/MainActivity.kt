@@ -24,6 +24,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -122,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnFind.setOnClickListener { findDestination() }
         etDest.setOnEditorActionListener { _, _, _ -> findDestination(); true }
+        findViewById<Button>(R.id.btnGoogle).setOnClickListener { withLocation { followGoogleMaps() } }
         btnStopNav.setOnClickListener { MapService.cancelRoute(this) }
         if (savedInstanceState == null) onShared(intent)
 
@@ -190,6 +192,29 @@ class MainActivity : AppCompatActivity() {
                 else choose(places!!)
             }
         }
+    }
+
+    /** Google Maps searches and navigates; its notification drives the watch, and our map runs next to it. */
+    private fun followGoogleMaps() {
+        if (!NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)) {
+            AlertDialog.Builder(this)
+                .setTitle("Cho phép đọc chỉ đường của Google Maps")
+                .setMessage(
+                    "Bật quyền truy cập thông báo cho Fit3Nav, rồi quay lại bấm nút này lần nữa.\n\n" +
+                        "Nếu máy báo \"Cài đặt bị hạn chế\": mở App Info → ⋮ → Cho phép cài đặt bị hạn chế."
+                )
+                .setPositiveButton("Mở cài đặt") { _, _ -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                .setNeutralButton("App Info") { _, _ -> openAppInfo() }
+                .setNegativeButton("Hủy", null)
+                .show()
+            return
+        }
+        if (NavBus.destination != null) MapService.cancelRoute(this) else MapService.start(this)
+        val query = etDest.text.toString().trim()
+        val open = if (query.isEmpty()) packageManager.getLaunchIntentForPackage(MapsNotificationService.MAPS_PKG)
+            else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}")).setPackage(MapsNotificationService.MAPS_PKG)
+        if (open?.resolveActivity(packageManager) != null) startActivity(open)
+        else Toast.makeText(this, "Máy chưa có Google Maps", Toast.LENGTH_LONG).show()
     }
 
     private fun choose(places: List<Place>) {

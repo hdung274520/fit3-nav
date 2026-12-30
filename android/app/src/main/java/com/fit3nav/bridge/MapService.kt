@@ -34,6 +34,7 @@ class MapService : Service() {
     private var sent: Location? = null
     private var sentNav: NavData? = null
     private var sentStep: Route.Step? = null
+    private var sentGoogleRoad = ""
     private var sentBearing = 0f
     private var sentMs = 0L
 
@@ -89,9 +90,12 @@ class MapService : Service() {
         NavBus.destination = null
         getSystemService(LocationManager::class.java).removeUpdates(listener)
         // After any update still in flight, so that it cannot bring the map back.
-        worker.execute { NavDispatcher.dispatch(this, NavData(NavDispatcher.nextSeq(), ArrowType.NONE, "DONE", "", "", active = false), null) }
+        worker.execute { destination = null; NavDispatcher.dispatch(this, googleTurn() ?: NavData(NavDispatcher.nextSeq(), ArrowType.NONE, "DONE", "", "", active = false), null) }
         super.onDestroy()
     }
+
+    private fun googleTurn() =
+        if (destination == null) NavBus.google?.copy(seq = NavDispatcher.nextSeq(), vibrate = false) else null
 
     private fun setDestination(to: Place?) {
         destination = to
@@ -103,7 +107,10 @@ class MapService : Service() {
     }
 
     private fun onLocation(loc: Location) {
-        if (loc.accuracy > 50) return
+        if (loc.accuracy > 50) {
+            NavBus.report("GPS yếu (±${loc.accuracy.roundToInt()} m), hãy ra chỗ thoáng")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         if (arrivedMs != 0L && now - arrivedMs < 15_000) return // leave "arrived" on the watch for a moment
         val moving = loc.hasBearing() && loc.speed > 1
@@ -119,11 +126,13 @@ class MapService : Service() {
             else -> r.nav(NavDispatcher.nextSeq(), vibrate = step !== sentStep || (r.metresToNext <= 100 && sentNav?.urgent != true))
         }
 
+        val googleRoad = NavBus.google?.takeIf { destination == null }?.road.orEmpty()
+
         // Every update is a NAND write on the watch: skip those that would not change the picture.
         val turn = abs((bearing - sentBearing + 540) % 360 - 180)
         val last = sent
         if (last != null && last.distanceTo(loc) < 6 && turn < 10 && (kmh == 0) == (last.speed < 0.14f) &&
-            (nav == null || nav.sameContent(sentNav))
+            (nav == null || nav.sameContent(sentNav)) && googleRoad == sentGoogleRoad
         ) return
         val pause = if (r != null && r.metresToNext < 200) 1500 else 3000
         if (nav?.vibrate != true && now - sentMs < pause) return
@@ -131,17 +140,19 @@ class MapService : Service() {
         // Without streets (no network yet) the route and the turns still work.
         val tiles = runCatching { roadsAround(loc.latitude, loc.longitude) }
         val roads = tiles.getOrDefault(emptyList())
-        val map = MapBlock.build(if (r == null) roads else roads + r.ahead(), loc.latitude, loc.longitude, bearing, near = kmh <= 45)
+        val map = MapBlock.build(if (r == null) roads else roads + r.ahead(), loc.latitude, loc.longitude, bearing, near = kmh <= 45, googleRoad)
         val street = MapBlock.currentStreet(roads, loc.latitude, loc.longitude)
         NavDispatcher.dispatch(
             this,
-            nav ?: NavData(NavDispatcher.nextSeq(), ArrowType.NONE, "$kmh km/h", VietnameseAscii.cleanUtf8(street, 63), "", active = false),
+            // Read again: Google Maps may have announced another turn while the streets were loading.
+            nav ?: googleTurn() ?: NavData(NavDispatcher.nextSeq(), ArrowType.NONE, "$kmh km/h", VietnameseAscii.cleanUtf8(street, 63), "", active = false),
             map
         )
         (problem ?: tiles.exceptionOrNull()?.let { "Chưa tải được bản đồ: ${it.message}" })?.let { NavBus.report(it) }
         sent = loc
         sentNav = nav
         sentStep = step
+        sentGoogleRoad = googleRoad
         sentBearing = bearing
         sentMs = now
         if (r?.arrived == true) {

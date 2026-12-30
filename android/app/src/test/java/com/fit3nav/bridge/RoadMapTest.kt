@@ -36,6 +36,19 @@ class RoadMapTest {
         assertEquals("Lê Lợi", MapBlock.currentStreet(roads, lat, lon))
     }
 
+    @Test fun googleMapsStreetIsHighlightedByWholeName() {
+        val roads = listOf(
+            road(0, "Lê Lợi", -50.0, -60.0, 50.0, -60.0),
+            road(0, "Lê", -50.0, -90.0, 50.0, -90.0),
+            road(0, "Đường Nguyễn Trãi", 0.0, 60.0, 0.0, -60.0)
+        )
+        fun next(s: String) = lines(MapBlock.build(roads, lat, lon, 0f, true, s)).map { it.second[1] }
+        assertEquals(listOf(148), next("Rẽ phải vào Lê Lợi"))
+        assertEquals(listOf(188), next("Rẽ trái vào Đ. Nguyễn Trãi"))
+        assertEquals(emptyList<Int>(), next("Rẽ trái vào Lê Lợi2"))
+        assertEquals(emptyList<Int>(), next(""))
+    }
+
     @Test fun denseMapStaysWithinBudgetAndKeepsMainRoads() {
         fun ring(cls: Int, r: Double) = road(cls, "", *DoubleArray(80) { if (it % 2 == 0) r * cos(it / 12.0) else r * sin(it / 12.0) })
         val roads = (1..90).map { ring(1, 330.0 - 3 * it) } + ring(3, 180.0)
