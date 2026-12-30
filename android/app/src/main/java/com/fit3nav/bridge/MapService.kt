@@ -129,10 +129,9 @@ class MapService : Service() {
         if (nav?.vibrate != true && now - sentMs < pause) return
 
         // Without streets (no network yet) the route and the turns still work.
-        val mPerPx = if (kmh > 45) 3.0 else 1.5
-        val tiles = runCatching { roadsAround(loc.latitude, loc.longitude, mPerPx) }
+        val tiles = runCatching { roadsAround(loc.latitude, loc.longitude) }
         val roads = tiles.getOrDefault(emptyList())
-        val map = MapBlock.build(if (r == null) roads else roads + r.ahead(), loc.latitude, loc.longitude, bearing, mPerPx)
+        val map = MapBlock.build(if (r == null) roads else roads + r.ahead(), loc.latitude, loc.longitude, bearing, near = kmh <= 45)
         val street = MapBlock.currentStreet(roads, loc.latitude, loc.longitude)
         NavDispatcher.dispatch(
             this,
@@ -177,8 +176,8 @@ class MapService : Service() {
         }
     }
 
-    private fun roadsAround(lat: Double, lon: Double, mPerPx: Double): List<Road> {
-        val r = 212 * mPerPx / MapBlock.tileMeters(lat) // farthest map corner, in tiles
+    private fun roadsAround(lat: Double, lon: Double): List<Road> {
+        val r = 212 * MapBlock.M_PER_PX / MapBlock.tileMeters(lat) // farthest map corner, in tiles
         val x = RoadTile.tileX(lon)
         val y = RoadTile.tileY(lat)
         return (floor(x - r).toInt()..floor(x + r).toInt()).flatMap { tx ->

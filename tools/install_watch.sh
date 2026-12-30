@@ -13,4 +13,4 @@ fi
 [[ -d "$TOOLKIT" ]] || { echo "Missing $TOOLKIT — run tools/build_watch.sh first." >&2; exit 1; }
 
 echo "Reminder: close Samsung Galaxy Wearable on your phone and open the Application Hub on Fit3 at least once."
-python3 -I "$TOOLKIT/src/device/f3x_install.py" install "$F3X" --addr "$F3_ADDR"
+python3 -I "$TOOLKIT/src/device/f3x_install.py" --addr "$F3_ADDR" install "$F3X"

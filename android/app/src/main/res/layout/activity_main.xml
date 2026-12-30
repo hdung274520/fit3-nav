@@ -46,7 +46,7 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Galaxy Fit3 Live Navigation • v2.2.0"
+                    android:text="Galaxy Fit3 Live Navigation • v2.3.0"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -297,7 +297,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="Chạm màn hình đồng hồ để đổi bản đồ / mũi tên.\nChỉ đường: Valhalla. Bản đồ: OpenFreeMap © OpenMapTiles.\nDữ liệu © OpenStreetMap"
+            android:text="Chạm màn hình đồng hồ để đổi bản đồ / mũi tên,\nvuốt lên/xuống để thu/phóng.\nChỉ đường: Valhalla. Bản đồ: OpenFreeMap © OpenMapTiles.\nDữ liệu © OpenStreetMap"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 

@@ -86,9 +86,9 @@ Appended to the packet in the same file, so one update is one write of at most 1
 |---:|---:|---|---|
 | `0x00` | 4 | `u32` | `magic` = `0x3150414D` (`"MAP1"`) |
 | `0x04` | 2 | `u16` | `len`: bytes of `body` (at most 1780) |
-| `0x06` | 2 | `u16` | reserved, 0 |
+| `0x06` | 2 | `u16` | `near`: 1 = show the middle at 2x until the user swipes to zoom |
 | `0x08` | 4 | `u32` | IEEE CRC-32 of `body` |
 | `0x0C` | `len` | | `body`: polylines `u8 class, u8 n, n * (u8 x, u8 y)` |
 
 - `class`: 1 side street, 2 secondary/tertiary, 3 primary or larger, 4 the route ahead.
-- `x` 0..255, `y` 0..239 are map pixels, already rotated so that the travel direction is up; the rider is at (128, 168).
+- `x` 0..255, `y` 0..239 are map pixels, already rotated so that the travel direction is up; the rider is at (128, 168). One pixel is 3 m.

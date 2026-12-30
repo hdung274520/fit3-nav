@@ -218,14 +218,16 @@ class WatchPreviewView @JvmOverloads constructor(
         c.save()
         c.translate(0f, 92f * s)
         c.clipRect(4f * s, 0f, (MapBlock.W - 4) * s, MapBlock.H * s)
+        val k = if (MapBlock.isNear(map)) 2f else 1f
+        fun px(v: Int, centre: Int) = (centre + (v - centre) * k) * s
         val lines = mutableListOf<Pair<Int, IntArray>>()
         MapBlock.forEachLine(map) { cls, p -> lines += cls to p }
         for ((cls, p) in lines.asReversed()) { // least important first
             mapPaint.color = MAP_COLORS[cls - 1]
             mapPaint.strokeWidth = MAP_WIDTHS[cls - 1] * s
             tmpPath.reset()
-            tmpPath.moveTo(p[0] * s, p[1] * s)
-            for (i in 2 until p.size step 2) tmpPath.lineTo(p[i] * s, p[i + 1] * s)
+            tmpPath.moveTo(px(p[0], MapBlock.POS_X), px(p[1], MapBlock.POS_Y))
+            for (i in 2 until p.size step 2) tmpPath.lineTo(px(p[i], MapBlock.POS_X), px(p[i + 1], MapBlock.POS_Y))
             c.drawPath(tmpPath, mapPaint)
         }
         val x = MapBlock.POS_X * s

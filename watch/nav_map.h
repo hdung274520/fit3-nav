@@ -14,7 +14,7 @@
 typedef struct {
     u32 magic;
     u16 len; /* bytes used in body */
-    u16 reserved;
+    u16 near; /* 1 = show the middle at 2x unless the user chose otherwise */
     u32 crc32; /* of body[0..len) */
     u8  body[MAP_BODY_MAX]; /* repeated: u8 class (1 minor, 2 medium, 3 major, 4 route), u8 n, n * (u8 x, u8 y) */
 } MapBlock;
@@ -68,8 +68,11 @@ H void map_dot(u8 *px, i32 x, i32 y, i32 r, u8 v) {
             if (i * i + j * j <= r * r) map_put(px, x + i, y + j, v);
 }
 
+/* Block coordinate -> pixel; the 2x view keeps the rider where they are. */
+H i32 map_at(u8 v, i32 centre, int near) { return near ? centre + (v - centre) * 2 : v; }
+
 /* Draws a valid block into a 4-bit indexed LVGL image (64-byte BGRA palette + pixels). */
-H void map_draw(const MapBlock *m, u8 *buf) {
+H void map_draw(const MapBlock *m, u8 *buf, int near) {
     static const u8 RGB[4][3] = { { 0x4a, 0x56, 0x66 }, { 0x7d, 0x8a, 0x9a }, { 0xc4, 0xcf, 0xda }, { 0x29, 0xb6, 0xf6 } };
     static const u16 HALF[4] = { 400, 600, 760, 1100 };
     u8 *px = buf + 64;
@@ -86,8 +89,9 @@ H void map_draw(const MapBlock *m, u8 *buf) {
         const u8 *p = m->body + i + 2;
         u8 base = (u8)(1u + 3u * c);
         for (u32 k = 0; k < n; k++, p += 2) {
-            map_dot(px, p[0], p[1], HALF[c] >> 8, (u8)(base + 2));
-            if (k + 1 < n) map_line(px, p[0], p[1], p[2], p[3], HALF[c], base);
+            i32 x = map_at(p[0], MAP_POS_X, near), y = map_at(p[1], MAP_POS_Y, near);
+            map_dot(px, x, y, HALF[c] >> 8, (u8)(base + 2));
+            if (k + 1 < n) map_line(px, x, y, map_at(p[2], MAP_POS_X, near), map_at(p[3], MAP_POS_Y, near), HALF[c], base);
         }
     }
     /* rider: white arrowhead with a black outline (entry 14 is black but outranks every road) */

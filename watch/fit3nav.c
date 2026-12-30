@@ -1,11 +1,11 @@
-/* Fit3Nav v2.2: Automotive OLED Cockpit (.f3x) with full Vietnamese UTF-8 font support.
+/* Fit3Nav v2.3: Automotive OLED Cockpit (.f3x) with full Vietnamese UTF-8 font support.
  *
  * Dual-transport receiver:
  *   1. RFCOMM Ch.29 (/user/nav.dat): reads 128-byte CRC-checked packet pushed by Fit3Nav Bridge.
  *   2. RAM Notice Table (0x2c0ed1f8): optional F3N: notices of the phone app.
  *
  * When the file also carries a street map, the map page covers the cockpit: tap the map for the cockpit,
- * tap the hero arrow card for the map. The AWAKE pill keeps the screen on. Swipe right to exit.
+ * tap the hero arrow card for the map. Swipe up / down on the map to zoom out / in. The AWAKE pill keeps the screen on. Swipe right to exit.
  */
 #include "ui.h"
 #include "nav_arrows.h"
@@ -28,6 +28,7 @@
 #define lv_obj_invalidate(o)          F(0x2c2782a8, void, (lv_obj_t *))(o)
 #define lv_label_set_long_mode(o, m)  F(0x2c28eb48, void, (lv_obj_t *, u32))(o, m)
 #define fetch_notice(buf, g, i, cnt)  F(0x2c0ed1f8, void, (void *, u32, u32, u32, void *))(buf, 1, g, i, cnt)
+#define lv_obj_get_screen(o)          F(0x2c27af24, lv_obj_t *, (lv_obj_t *))(o)
 #define phone_linked()                F(0x2c0e6ef4, u32, (void))()
 #define keep_screen_ping()            F(0x2c224f2c, void, (void))()
 #define keep_screen_lock(en)          F(0x2c224d60, void, (u32))(en)
@@ -49,6 +50,12 @@
 #define C_CYAN       0x2dbf /* #29B6F6 */
 #define C_SLATE      0x9d36 /* #9BA7B4 */
 
+#define SWIPE_UP   4
+#define SWIPE_DOWN 8
+#define ZOOM_AUTO 0 /* the phone decides: wide at high speed */
+#define ZOOM_NEAR 1
+#define ZOOM_WIDE 2
+
 #define ARROW_BUF_BYTES (64 + NAV_ARROW_H * (NAV_ARROW_W / 2))
 #define MINI_W (NAV_ARROW_W / 2)
 #define MINI_H (NAV_ARROW_H / 2)
@@ -68,7 +75,7 @@ typedef struct {
     u8 rec[0x600];
     NavView cur;
     u32 last_ram_seq, last_file_seq, ticks;
-    u8 awake, last_arrow, last_tone, has_data, ram_miss, dist_small, has_map, want_map, map_shown;
+    u8 awake, last_arrow, last_tone, has_data, ram_miss, dist_small, has_map, want_map, map_shown, map_ok, zoom;
     char c_src[TXT_MAX], c_awake[TXT_MAX], c_hint[TXT_MAX];
     char c_dist[NAV_DIST_MAX], c_road[NAV_ROAD_MAX], c_eta[NAV_ETA_MAX];
     char cm_dist[NAV_DIST_MAX], cm_road[NAV_ROAD_MAX], cm_eta[NAV_ETA_MAX];
@@ -267,6 +274,12 @@ static u32 nav_read(i32 fd, void *p, u32 n) {
     return got;
 }
 
+static void nav_draw_map(NavApp *s) {
+    map_draw(&s->map, s->map_buf, s->zoom == ZOOM_AUTO ? s->map.near : s->zoom == ZOOM_NEAR);
+    lv_img_set_src(s->m_img, &s->map_dsc);
+    lv_obj_invalidate(s->m_img);
+}
+
 /* Returns 1 for a new packet. A bad map means the file is still being written: report nothing and retry. */
 static int nav_poll_file(NavApp *s, NavView *out) {
     NavPacket pkt;
@@ -275,7 +288,7 @@ static int nav_poll_file(NavApp *s, NavView *out) {
     int ok = nav_read(fd, &pkt, sizeof pkt) == sizeof pkt && nav_parse_packet(&pkt, out)
           && (out->seq != s->last_file_seq || !s->has_data);
     if (ok && pkt.map_len)
-        ok = pkt.map_len <= sizeof s->map && map_valid(&s->map, nav_read(fd, &s->map, pkt.map_len));
+        ok = s->map_ok = pkt.map_len <= sizeof s->map && map_valid(&s->map, nav_read(fd, &s->map, pkt.map_len));
     f_close(fd);
     if (!ok) return 0;
 
@@ -283,10 +296,8 @@ static int nav_poll_file(NavApp *s, NavView *out) {
     if (pkt.map_len) {
         if (!s->map_buf) s->map_buf = (u8 *)app_malloc(MAP_BUF_BYTES);
         if (s->map_buf) {
-            map_draw(&s->map, s->map_buf);
             s->map_dsc.data = s->map_buf;
-            lv_img_set_src(s->m_img, &s->map_dsc);
-            lv_obj_invalidate(s->m_img);
+            nav_draw_map(s);
             s->has_map = 1;
         }
     }
@@ -326,6 +337,17 @@ static void nav_click(lv_event_t *e) {
     else { s->awake = (u8)!s->awake; keep_screen_lock(s->awake); }
     motor_once(1, 1);
     nav_render(s);
+}
+
+/* Gestures bubble up to the screen. A swipe to the right is left to the hub, which closes the app. */
+static void nav_gesture(lv_event_t *e) {
+    NavApp *s = (NavApp *)lv_event_get_user_data(e);
+    u32 dir = lv_indev_get_gesture_dir(lv_indev_get_act());
+    if (!s->map_shown || (dir != SWIPE_UP && dir != SWIPE_DOWN)) return;
+    ui_gesture_consume(); /* or the release would count as a tap */
+    s->zoom = dir == SWIPE_UP ? ZOOM_WIDE : ZOOM_NEAR;
+    motor_once(1, 1);
+    if (s->map_ok) nav_draw_map(s); /* otherwise a new map is being read and will use this zoom */
 }
 
 static void *nav_create(lv_obj_t *root) {
@@ -400,6 +422,9 @@ static void *nav_create(lv_obj_t *root) {
     lv_obj_clear_flag(s->lm_dist, FL_CLICKABLE);
     lv_obj_clear_flag(s->lm_eta, FL_CLICKABLE);
     lv_obj_clear_flag(s->lm_road, FL_CLICKABLE);
+
+    /* Only on a screen of our own: it is deleted with the app, so the callback cannot outlive `s`. */
+    if (lv_obj_get_screen(root) == root) lv_obj_add_event_cb(root, nav_gesture, EV_GESTURE, s);
 
     nav_render(s);
     s->timer = lv_timer_create(nav_tick, 500, s);

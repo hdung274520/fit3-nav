@@ -118,7 +118,7 @@ class RouteTest {
             val roads = (tx - 1..tx + 1).flatMap { a -> (ty - 1..ty + 1).flatMap { b -> tiles.getOrPut(a to b) {
                 RoadTile.parse(Http.bytes(template.replace("{z}/{x}/{y}", "14/$a/$b")), a, b)
             } } }
-            val block = MapBlock.build(roads + r.ahead(), lat(y), lon(x), heading.toFloat(), 1.5)
+            val block = MapBlock.build(roads + r.ahead(), lat(y), lon(x), heading.toFloat(), true)
             println("find: $name.dat ${block.size} B")
             File(out, "$name.dat").writeBytes(NavPacketCodec.encodePacket(r.nav(77, true), block))
         }

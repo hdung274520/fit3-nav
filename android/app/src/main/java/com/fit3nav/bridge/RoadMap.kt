@@ -152,23 +152,24 @@ object MapBlock {
     const val H = 240
     const val POS_X = 128
     const val POS_Y = 168
+    const val M_PER_PX = 3.0 // the watch can show the middle at 2x
     const val HEADER = 12
     const val BODY_MAX = 1780
 
     /** Metres of a zoom-14 tile side at this latitude. */
     fun tileMeters(lat: Double) = 40_075_016.686 * cos(lat * PI / 180) / (1 shl RoadTile.ZOOM)
 
-    fun build(roads: List<Road>, lat: Double, lon: Double, bearing: Float, mPerPx: Double): ByteArray {
-        val k = tileMeters(lat) / mPerPx
+    fun build(roads: List<Road>, lat: Double, lon: Double, bearing: Float, near: Boolean): ByteArray {
+        val k = tileMeters(lat) / M_PER_PX
         val cx = RoadTile.tileX(lon)
         val cy = RoadTile.tileY(lat)
         val c = cos(bearing * PI / 180)
         val s = sin(bearing * PI / 180)
         val body = ByteBuffer.allocate(BODY_MAX)
 
-        // Most important first: whatever does not fit is a side street.
-        for (cls in 4 downTo 1) for (r in roads) {
-            if (r.cls != cls) continue
+        val runs = mutableListOf<Pair<Int, List<Int>>>()
+        for (r in roads) {
+            if (r.cls == 0) continue
             val xy = DoubleArray(r.pts.size)
             for (i in r.pts.indices step 2) {
                 val dx = (r.pts[i] - cx) * k
@@ -176,21 +177,24 @@ object MapBlock {
                 xy[i] = POS_X + dx * c + dy * s
                 xy[i + 1] = POS_Y - dx * s + dy * c
             }
-            clip(xy) { run ->
-                val n = run.size / 2
-                if (body.remaining() >= 2 + run.size) {
-                    body.put(cls.toByte()).put(n.toByte())
-                    run.forEach { body.put(it.toByte()) }
-                }
-            }
+            clip(xy) { runs += r.cls to it.toList() }
+        }
+        // Most important first, then nearest: whatever does not fit is a side street far away.
+        fun distance(run: List<Int>) = run.chunked(2).minOf { (x, y) -> hypot((x - POS_X).toDouble(), (y - POS_Y).toDouble()) }
+        for ((cls, run) in runs.sortedWith(compareBy({ -it.first }, { distance(it.second) }))) {
+            if (body.remaining() < 2 + run.size) continue
+            body.put(cls.toByte()).put((run.size / 2).toByte())
+            run.forEach { body.put(it.toByte()) }
         }
 
         val len = body.position()
         val crc = CRC32().apply { update(body.array(), 0, len) }.value.toInt()
         return ByteBuffer.allocate(HEADER + len).order(ByteOrder.LITTLE_ENDIAN)
-            .putInt(MAGIC).putShort(len.toShort()).putShort(0).putInt(crc)
+            .putInt(MAGIC).putShort(len.toShort()).putShort(if (near) 1 else 0).putInt(crc)
             .put(body.array(), 0, len).array()
     }
+
+    fun isNear(block: ByteArray) = block[6].toInt() == 1
 
     /** Calls draw(cls, points) for each polyline of a block; points are x, y pairs in map pixels. */
     fun forEachLine(block: ByteArray, draw: (Int, IntArray) -> Unit) {
@@ -222,7 +226,7 @@ object MapBlock {
         return name
     }
 
-    /** Cuts a polyline to the map area and thins points closer than 3 px. */
+    /** Cuts a polyline to the map area and thins points closer than 2 px. */
     private fun clip(p: DoubleArray, emit: (List<Int>) -> Unit) {
         val run = mutableListOf<Int>()
         fun flush() {
@@ -246,7 +250,7 @@ object MapBlock {
             val y = (p[i + 1] + t1 * dy).roundToInt()
             val last = t1 < 1 || i == p.size - 4
             val far = hypot((x - run[run.size - 2]).toDouble(), (y - run[run.size - 1]).toDouble())
-            if (far >= 3 || (last && far > 0)) { run += x; run += y }
+            if (far >= 2 || (last && far > 0)) { run += x; run += y }
             if (last) flush()
             else if (run.size == 510) { flush(); run += x; run += y }
         }

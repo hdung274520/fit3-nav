@@ -12,7 +12,7 @@ object Http {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 15000
-        c.setRequestProperty("User-Agent", "Fit3NavBridge/2.2")
+        c.setRequestProperty("User-Agent", "Fit3NavBridge/2.3")
         return try {
             if (body != null) {
                 c.doOutput = true

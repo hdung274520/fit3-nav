@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 class RoadMapTest {
@@ -24,23 +25,27 @@ class RoadMapTest {
     @Test fun headingIsUpAndRoadsAreClipped() {
         // Riding east on a street that runs far beyond the map in both directions.
         val east = road(2, "", -5000.0, 0.0, 5000.0, 0.0)
-        assertEquals(listOf(2 to listOf(128, 239, 128, 0)), lines(MapBlock.build(listOf(east), lat, lon, 90f, 1.5)))
-        val far = road(2, "", 900.0, 900.0, 950.0, 900.0)
-        assertEquals(MapBlock.HEADER, MapBlock.build(listOf(far), lat, lon, 0f, 1.5).size)
+        assertEquals(listOf(2 to listOf(128, 239, 128, 0)), lines(MapBlock.build(listOf(east), lat, lon, 90f, true)))
+        val far = road(2, "", 1800.0, 1800.0, 1900.0, 1800.0)
+        assertEquals(MapBlock.HEADER, MapBlock.build(listOf(far), lat, lon, 0f, true).size)
     }
 
     @Test fun routeIsDrawnFirstAndStreetIsNamed() {
         val roads = listOf(road(3, "", -50.0, -60.0, 50.0, -60.0), road(0, "Lê Lợi", 0.0, 50.0, 0.0, -50.0), road(4, "", 0.0, 0.0, 0.0, -50.0))
-        assertEquals(listOf(4, 3), lines(MapBlock.build(roads, lat, lon, 0f, 1.0)).map { it.first })
+        assertEquals(listOf(4, 3), lines(MapBlock.build(roads, lat, lon, 0f, true)).map { it.first })
         assertEquals("Lê Lợi", MapBlock.currentStreet(roads, lat, lon))
     }
 
     @Test fun denseMapStaysWithinBudgetAndKeepsMainRoads() {
         fun ring(cls: Int, r: Double) = road(cls, "", *DoubleArray(80) { if (it % 2 == 0) r * cos(it / 12.0) else r * sin(it / 12.0) })
-        val roads = (1..90).map { ring(1, 20.0 + it) } + ring(3, 60.0)
-        val block = MapBlock.build(roads, lat, lon, 30f, 1.0)
+        val roads = (1..90).map { ring(1, 330.0 - 3 * it) } + ring(3, 180.0)
+        val block = MapBlock.build(roads, lat, lon, 30f, true)
         assertTrue(block.size <= MapBlock.HEADER + MapBlock.BODY_MAX)
-        assertEquals(3, lines(block).first().first)
+        assertEquals(listOf(3, 1), lines(block).map { it.first }.distinct())
+        // the nearest side street (60 m = 20 px) is kept, the farthest (327 m = 109 px) is not
+        val radii = lines(block).filter { it.first == 1 }.map { (_, p) -> hypot(p[0] - 128.0, p[1] - 168.0) }
+        assertEquals(20.0, radii.first(), 1.0)
+        assertTrue(radii.last() < 100)
         val nav = NavData(7, ArrowType.LEFT, "150 m", "Lê Lợi", "8 phút")
         val file = NavPacketCodec.encodePacket(nav, block)
         assertEquals(128 + block.size, file.size)

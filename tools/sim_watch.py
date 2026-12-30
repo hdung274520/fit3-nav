@@ -4,7 +4,8 @@
     pip install unicorn pillow
     python3 tools/sim_watch.py out_dir nav1.dat [nav2.dat ...]
 
-For each nav.dat: out_dir/<name>.png (what opens) and <name>_tap.png (after tapping the screen centre).
+For each nav.dat: out_dir/<name>.png (what opens) <name>_wide.png (after swiping up) and
+<name>_tap.png (after tapping the screen centre).
 The firmware's LVGL is replaced by a small model of the calls the app makes, so text metrics are close, not exact.
 """
 import os, struct, sys
@@ -99,6 +100,9 @@ class Watch:
         elif addr == 0x2C29064C: o.src = b
         elif addr == 0x2C27D9CC: o.cb = (b, d)
         elif addr == 0x2C27D988: ret = CLICKED
+        elif addr == 0x2C27AF24: ret = 1
+        elif addr == 0x2C279336: ret = self.dir
+        elif addr == 0x2C224F04: self.consumed = True
         elif addr == 0x2C27D980: ret = self.target
         elif addr == 0x2C27D994: ret = self.ud
         elif addr == 0x2C28A3F0:
@@ -116,7 +120,7 @@ class Watch:
         elif addr == 0x2C0E6EF4: ret = 1
         elif addr == 0x2C1423F8: self.motor += 1
         elif addr not in (0x2C27D5AE, 0x2C27D500, 0x2C27D50A, 0x2C27D514, 0x2C27D51E, 0x2C2782A8, 0x2C28EB48,
-                          0x2C0ED1F8, 0x2C224F2C, 0x2C224D60, 0x2C142C24, 0x2C28A448):
+                          0x2C0ED1F8, 0x2C224F2C, 0x2C224D60, 0x2C142C24, 0x2C28A448, 0x2C279240):
             raise SystemExit(f"firmware function {addr:#x} is not modelled")
         mu.reg_write(A.UC_ARM_REG_R0, ret)
 
@@ -142,6 +146,12 @@ class Watch:
         if o:
             self.target, self.ud = next(i for i, v in self.objs.items() if v is o), o.cb[1]
             self.call(o.cb[0], 0)
+
+    def swipe(self, direction):
+        """1 left, 2 right, 4 up, 8 down. Returns True if the app used it."""
+        self.dir, self.consumed, self.ud = direction, False, self.root.cb[1]
+        self.call(self.root.cb[0], 0)
+        return self.consumed
 
     def close(self):
         self.call(self.destroy, self.state)
@@ -239,7 +249,12 @@ def main():
         w.ticks()
         name = os.path.join(sys.argv[1], os.path.splitext(os.path.basename(f))[0])
         screenshot(w, name + ".png")
+        assert not w.swipe(2), "the swipe that leaves the app must stay with the hub"
+        if w.swipe(4):
+            screenshot(w, name + "_wide.png")
+            w.swipe(8)
         w.tap(W // 2, H // 3)
+        assert not w.swipe(4), "no zoom on the cockpit"
         screenshot(w, name + "_tap.png")
         w.ticks(4)
         w.close()

@@ -85,6 +85,7 @@ python3 tools/sim_watch.py build/sim watch/sample_map.dat
 ```
 
 ### Thao tác trên đồng hồ Fit3
+- **Vuốt lên / xuống trên bản đồ**: thu nhỏ (khoảng 770 × 720 m) / phóng to (khoảng 380 × 360 m). Khi chưa vuốt, bản đồ tự thu nhỏ lúc chạy trên 45 km/h.
 - **Chạm bản đồ**: chuyển sang màn hình mũi tên lớn. **Chạm ô mũi tên**: quay lại bản đồ.
 - **Chạm pill `AWAKE`** (hoặc ô mũi tên khi không có bản đồ): Bật/tắt chế độ giữ sáng màn hình (`AWAKE` / `AUTO`).
 - **Vuốt từ trái sang phải**: Thoát app (tự động khôi phục chế độ tắt màn hình bình thường).

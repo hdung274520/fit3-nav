@@ -146,7 +146,10 @@ static void test_map(const char *sample) {
         m->crc32 = crc32_update(0, body, 6);
         assert(map_valid(m, 18) == 1);
         memset(buf, 0xa5, sizeof buf);
-        map_draw(m, buf);
+        map_draw(m, buf, 1); /* 2x: ends far outside the picture */
+        for (u32 k = MAP_BUF_BYTES; k < sizeof buf; k++) assert(buf[k] == 0xa5);
+        assert(map_pixel(buf, 72, 32) == 9); /* (100, 100) seen from the rider at 2x */
+        map_draw(m, buf, 0);
         for (u32 k = MAP_BUF_BYTES; k < sizeof buf; k++) assert(buf[k] == 0xa5);
         assert(map_pixel(buf, 100, 100) == 9);
         assert(map_pixel(buf, (100u + ends[i][0]) / 2, (100u + ends[i][1]) / 2) >= 7);
