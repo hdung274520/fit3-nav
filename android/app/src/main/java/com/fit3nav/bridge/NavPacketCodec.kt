@@ -20,14 +20,14 @@ object NavPacketCodec {
         return if (eta.isNotEmpty()) "$road|$eta" else road
     }
 
-    fun encodePacket(nav: NavData): ByteArray {
+    /** The 128-byte packet, followed by the map block when there is one. */
+    fun encodePacket(nav: NavData, map: ByteArray? = null): ByteArray {
         val buf = ByteBuffer.allocate(PACKET_SIZE).order(ByteOrder.LITTLE_ENDIAN)
         buf.putInt(MAGIC)
         buf.putInt(nav.seq)
         buf.put(nav.arrow.id.toByte())
         buf.put(nav.flags.toByte())
-        buf.put(0)
-        buf.put(0)
+        buf.putShort((map?.size ?: 0).toShort())
         putFixedBytes(buf, VietnameseAscii.clean(nav.distance, 23).toByteArray(Charsets.US_ASCII), 24)
         putFixedBytes(buf, VietnameseAscii.cleanUtf8(nav.road, 63).toByteArray(Charsets.UTF_8), 64)
         putFixedBytes(buf, VietnameseAscii.cleanUtf8(nav.eta, 23).toByteArray(Charsets.UTF_8), 24)
@@ -35,7 +35,7 @@ object NavPacketCodec {
         val arr = buf.array()
         val crc = CRC32().apply { update(arr, 0, PACKET_SIZE - 4) }.value.toInt()
         buf.putInt(crc)
-        return arr
+        return if (map == null) arr else arr + map
     }
 
     private fun putFixedBytes(buf: ByteBuffer, bytes: ByteArray, size: Int) {

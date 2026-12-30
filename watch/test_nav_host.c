@@ -20,6 +20,7 @@ H u32 crc32_update(u32 c, const u8 *p, u32 n) {
 
 #include "nav_arrows.h"
 #include "nav_proto.h"
+#include "nav_map.h"
 
 static void test_layout(void) {
     assert(sizeof(NavPacket) == 128);
@@ -63,16 +64,6 @@ static void test_bridge_parse(void) {
     assert(nav_parse_bridge("BAD:2:5:42|80 m", "x", &v) == 0);
     assert(nav_parse_bridge("F3N:2:5|80 m", "x", &v) == 0);
     assert(nav_parse_bridge("F3N:abc:1:2|80 m", "x", &v) == 0);
-}
-
-static void test_maps_fallback(void) {
-    NavView v;
-    assert(nav_parse_maps_raw(7, "150 m", "Re phai vao Le Loi", &v) == 1);
-    assert(v.src == 2 && v.seq == 7 && v.arrow == ARR_RIGHT);
-    assert(nav_infer_arrow_ascii("Vong xuyen Nga Sau") == ARR_ROUNDABOUT);
-    assert(nav_infer_arrow_ascii("Quay dau tai Tran Hung Dao") == ARR_UTURN_LEFT);
-    assert(nav_infer_arrow_ascii("Slight left onto Main St") == ARR_SLIGHT_LEFT);
-    assert(nav_infer_arrow_ascii("Da den diem den") == ARR_ARRIVE);
 }
 
 static void test_packet_crc_and_file(const char *bin_path) {
@@ -123,13 +114,57 @@ static void test_arrows(void) {
     }
 }
 
+static u32 map_pixel(const u8 *buf, u32 x, u32 y) {
+    return (buf[64 + y * (MAP_W / 2) + x / 2] >> ((x & 1) ? 0 : 4)) & 15u;
+}
+
+/* sample_map.dat was written by the Kotlin encoder (RoadMapTest.writeSimulatorFiles) from real streets. */
+static void test_map(const char *sample) {
+    static struct { NavPacket pkt; MapBlock map; } file;
+    static u8 buf[MAP_BUF_BYTES + 16];
+    assert(offsetof(NavPacket, map_len) == 0x0a);
+    assert(sizeof file == 1920);
+
+    FILE *f = fopen(sample, "rb");
+    assert(f != NULL);
+    u32 size = (u32)fread(&file, 1, sizeof file, f) - 128u;
+    fclose(f);
+    NavView v;
+    assert(nav_parse_packet(&file.pkt, &v) == 1 && file.pkt.map_len == size);
+    assert(map_valid(&file.map, size) == 1);
+    assert(map_valid(&file.map, size - 1) == 0); /* file still being written */
+    file.map.body[5] ^= 1;
+    assert(map_valid(&file.map, size) == 0);
+
+    /* every direction, corners included: nothing outside the buffer, line where it belongs */
+    static const u8 ends[][2] = { {0,0}, {255,0}, {255,239}, {0,239}, {128,0}, {0,120}, {255,255} };
+    for (u32 i = 0; i < 7; i++) {
+        MapBlock *m = &file.map;
+        const u8 body[6] = { 3, 2, 100, 100, ends[i][0], ends[i][1] };
+        memcpy(m->body, body, 6);
+        m->len = 6;
+        m->crc32 = crc32_update(0, body, 6);
+        assert(map_valid(m, 18) == 1);
+        memset(buf, 0xa5, sizeof buf);
+        map_draw(m, buf);
+        for (u32 k = MAP_BUF_BYTES; k < sizeof buf; k++) assert(buf[k] == 0xa5);
+        assert(map_pixel(buf, 100, 100) == 9);
+        assert(map_pixel(buf, (100u + ends[i][0]) / 2, (100u + ends[i][1]) / 2) >= 7);
+        assert(map_pixel(buf, 40, 200) == 0 || i == 3);
+        assert(map_pixel(buf, MAP_POS_X, MAP_POS_Y) == 15);
+    }
+    file.map.body[1] = 3; /* one point more than there are bytes */
+    file.map.crc32 = crc32_update(0, file.map.body, 6);
+    assert(map_valid(&file.map, 18) == 0);
+}
+
 int main(int argc, char **argv) {
     test_layout();
     test_utf8_copy();
     test_bridge_parse();
-    test_maps_fallback();
     test_packet_crc_and_file(argc > 1 ? argv[1] : NULL);
     test_arrows();
+    if (argc > 2) test_map(argv[2]);
     printf("ALL FIT3NAV HOST TESTS PASSED\n");
     return 0;
 }

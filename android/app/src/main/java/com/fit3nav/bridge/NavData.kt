@@ -38,6 +38,10 @@ data class NavData(
             eta == other.eta &&
             active == other.active &&
             urgent == other.urgent
+
+    /** Keeps the vibration of an update that this one replaces before it was sent. */
+    fun replacing(unsent: NavData?): NavData =
+        if (active && unsent?.vibrate == true) copy(vibrate = true) else this
 }
 
 object NavPrefs {
@@ -64,11 +68,18 @@ object NavPrefs {
 
 object NavBus {
     @Volatile var latest: NavData? = null
+    @Volatile var map: ByteArray? = null // MapBlock sent along with every RFCOMM packet; null = no map
+    @Volatile var destination: String? = null // name of the place being navigated to
     @Volatile var status: String = "Idle"
     @Volatile var listener: (() -> Unit)? = null
 
     fun publish(data: NavData?, msg: String) {
         latest = data
+        status = msg
+        listener?.invoke()
+    }
+
+    fun report(msg: String) {
         status = msg
         listener?.invoke()
     }

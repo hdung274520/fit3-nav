@@ -6,7 +6,7 @@ Shared specification between the Android bridge (`com.fit3nav.bridge`) on Galaxy
 
 | ID | Name | Meaning |
 |---:|---|---|
-| 0 | `NONE` | Idle / Waiting for Google Maps |
+| 0 | `NONE` | Idle / no route |
 | 1 | `STRAIGHT` | Go straight / Continue |
 | 2 | `LEFT` | Turn left |
 | 3 | `RIGHT` | Turn right |
@@ -44,7 +44,6 @@ Uses the normal paired Samsung Galaxy Wearable Bluetooth link — **zero NAND wr
   <road>|<eta>
   ```
   - Example: `Nguyen Trai|12 min - 3.4 km`
-- **Fallback**: If no `com.fit3nav.bridge` notice is present, the watch app also reads notices from `com.google.android.apps.maps` directly (title = distance, text = road) and infers basic arrow direction from ASCII keywords.
 
 ---
 
@@ -56,12 +55,12 @@ Uses Fit3's built-in RFCOMM file service (requires `spp` firmware patch; close G
 - **Target path**: `/user/nav.dat`
 - **Framing** (verified against `fit3-toolkit`):
   1. `-> "300"` / `<- "300"`
-  2. `-> "33bin,/user/nav.dat,128"` / `<- "330"`
-  3. `-> <128-byte payload> + <4-byte IEEE CRC32 LE>` / `<- "310"`
+  2. `-> "33bin,/user/nav.dat,<size>"` / `<- "330"`
+  3. `-> <payload: 128-byte packet + optional map block> + <4-byte IEEE CRC32 LE>` / `<- "310"`
   4. `-> "32"` / `<- "320"`
   5. Sleep 250 ms → `-> "34"` / `<- "340"`
   6. Close socket cleanly.
-- **Throttling**: Minimum 2.5 s between writes, only when content changes.
+- **Throttling**: Minimum 1.5 s between writes (3 s for map-only updates), only when content changes.
 
 ### Binary Packet (`NavPacket`, 128 bytes, little-endian)
 
@@ -71,8 +70,25 @@ Uses Fit3's built-in RFCOMM file service (requires `spp` firmware patch; close G
 | `0x04` | 4 | `u32` | `seq` (monotonic sequence counter) |
 | `0x08` | 1 | `u8` | `arrow` (`0..11`) |
 | `0x09` | 1 | `u8` | `flags` (`bit0`=active, `bit1`=vibrate, `bit2`=urgent) |
-| `0x0A` | 2 | `u8[2]` | `reserved` (`0, 0`) |
+| `0x0A` | 2 | `u16` | `map_len`: bytes of the map block after this packet, `0` = no map |
 | `0x0C` | 24 | `char[24]` | `dist` (NUL-terminated ASCII) |
 | `0x24` | 64 | `char[64]` | `road` (NUL-terminated ASCII) |
 | `0x64` | 24 | `char[24]` | `eta` (NUL-terminated ASCII) |
 | `0x7C` | 4 | `u32` | `crc32` (IEEE CRC-32 of bytes `0x00..0x7B`) |
+
+When `active` is 0 and a map follows, `dist` holds the speed (`32 km/h`) and `road` the current street.
+
+### Map block (`MapBlock`, `map_len` = 12 + `len` bytes, at most 1792)
+
+Appended to the packet in the same file, so one update is one write of at most 1920 bytes (one 2 KB NAND page). Older watch apps read only the first 128 bytes and ignore it.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `magic` = `0x3150414D` (`"MAP1"`) |
+| `0x04` | 2 | `u16` | `len`: bytes of `body` (at most 1780) |
+| `0x06` | 2 | `u16` | reserved, 0 |
+| `0x08` | 4 | `u32` | IEEE CRC-32 of `body` |
+| `0x0C` | `len` | | `body`: polylines `u8 class, u8 n, n * (u8 x, u8 y)` |
+
+- `class`: 1 side street, 2 secondary/tertiary, 3 primary or larger, 4 the route ahead.
+- `x` 0..255, `y` 0..239 are map pixels, already rotated so that the travel direction is up; the rider is at (128, 168).

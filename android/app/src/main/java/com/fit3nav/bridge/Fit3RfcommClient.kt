@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 
 /**
- * Transport B (Default): writes the 128-byte /user/nav.dat packet over Fit3's RFCOMM channel 29
+ * Transport B (Default): writes /user/nav.dat (128-byte packet + optional street map) over Fit3's RFCOMM channel 29
  * file-transfer protocol (UUID db764ac8-4b08-7f25-aafe-59d03c27bae3).
  *
  * Works alongside Galaxy Wearable on patched R390XXU0AZA3 firmware ("lets a second client connect").
@@ -54,10 +54,10 @@ object Fit3RfcommClient {
         val appCtx = ctx.applicationContext
         val targetMac = resolveFit3Mac(appCtx, mac)
         if (targetMac.isEmpty()) {
-            NavBus.publish(nav, "RFCOMM skipped: pick Galaxy Fit3 MAC")
+            NavBus.report("RFCOMM skipped: pick Galaxy Fit3 MAC")
             return
         }
-        pending.set(nav)
+        pending.updateAndGet { nav.replacing(it) }
         if (running) return
         running = true
         worker.execute { drainLoop(appCtx, targetMac) }
@@ -69,18 +69,18 @@ object Fit3RfcommClient {
                 val nav = pending.getAndSet(null) ?: break
                 val wait = MIN_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastSendMs)
                 if (wait > 0) Thread.sleep(wait)
-                val latest = pending.getAndSet(null) ?: nav
+                val latest = pending.getAndSet(null)?.replacing(nav) ?: nav
                 val mac = resolveFit3Mac(ctx, NavPrefs.getMac(ctx).ifEmpty { initialMac })
                 val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
                 val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Fit3Nav:Rfcomm")
                 wl.acquire(10_000L)
                 try {
-                    pushWithRetry(ctx, mac, NavPacketCodec.encodePacket(latest))
+                    pushWithRetry(ctx, mac, NavPacketCodec.encodePacket(latest, NavBus.map))
                     lastSendMs = SystemClock.elapsedRealtime()
-                    NavBus.publish(latest, "SPP ok (#${latest.seq})")
+                    NavBus.report("SPP ok (#${latest.seq})")
                 } catch (e: Exception) {
                     lastSendMs = SystemClock.elapsedRealtime()
-                    NavBus.publish(latest, "SPP err: ${e.message ?: e.javaClass.simpleName}")
+                    NavBus.report("SPP err: ${e.message ?: e.javaClass.simpleName}")
                 } finally {
                     if (wl.isHeld) wl.release()
                 }

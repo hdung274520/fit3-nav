@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 tools/send_test_nav.py --seq 77 --arrow left --dist "150 m" --road "Nguyen Trai" --eta "10 min - 2.8 km" --dump /tmp/test_nav.dat
           gcc -Wall -Wextra -Werror watch/test_nav_host.c -o /tmp/test_nav_host
-          /tmp/test_nav_host /tmp/test_nav.dat
+          /tmp/test_nav_host /tmp/test_nav.dat watch/sample_map.dat
 
       - name: Build and validate fit3nav.f3x
         run: |
@@ -68,7 +68,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle testReleaseUnitTest assembleRelease --no-daemon
 
       - name: Prepare Release APK artifact
         run: |
@@ -106,7 +106,7 @@ jobs:
           mv dist/Fit3NavBridge-release.apk "dist/Fit3NavBridge-${TAG}-release.apk"
           (cd dist && sha256sum fit3nav.f3x "Fit3NavBridge-${TAG}-release.apk" > SHA256SUMS.txt)
           {
-            echo "Turn-by-turn Google Maps navigation for Galaxy Fit3 (\`R390XXU0AZA3\`) + Galaxy A36 5G."
+            echo "Turn-by-turn navigation with a street map for Galaxy Fit3 (\`R390XXU0AZA3\`) + Galaxy A36 5G."
             echo ""
             echo "### Downloads"
             echo "- **\`fit3nav.f3x\`** — Native C/LVGL watch app (install via \`fit3-toolkit\` Apps tab or \`tools/install_watch.sh\`)."

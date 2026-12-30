@@ -57,8 +57,20 @@ class WatchPreviewView @JvmOverloads constructor(
         color = Color.parseColor("#9BA7B4")
     }
 
+    private var showMap = true
+    private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
     private val tmpRect = RectF()
     private val tmpPath = Path()
+
+    init {
+        // Same as on the watch: a tap switches between map and cockpit.
+        setOnClickListener { showMap = !showMap; invalidate() }
+    }
 
     fun update(data: NavData?, mode: TransportMode) {
         nav = data
@@ -120,6 +132,12 @@ class WatchPreviewView @JvmOverloads constructor(
             }
         }
 
+        val map = NavBus.map
+        if (map != null && showMap) {
+            drawMapPage(canvas, s, map, d, arrow, accent, distColor)
+            return
+        }
+
         // Top pills
         pillPaint.color = pillBg
         tmpRect.set(8f * s, 10f * s, 90f * s, 34f * s)
@@ -165,7 +183,7 @@ class WatchPreviewView @JvmOverloads constructor(
         tmpRect.set(10f * s, 254f * s, 246f * s, 354f * s)
         canvas.drawRoundRect(tmpRect, 18f * s, 18f * s, roadCardPaint)
 
-        val roadText = if (active) d!!.road else "Open Google Maps"
+        val roadText = if (active) d!!.road else "Chọn điểm đến"
         roadPaint.color = if (active) Color.WHITE else Color.parseColor("#9BA7B4")
         roadPaint.textSize = 24f * s
         val sl = StaticLayout.Builder.obtain(roadText, 0, roadText.length, roadPaint, (224f * s).toInt().coerceAtLeast(1))
@@ -179,9 +197,68 @@ class WatchPreviewView @JvmOverloads constructor(
         canvas.restore()
 
         // ETA footer
-        val etaText = if (active) d!!.eta else "Tap Test or open Maps"
+        val etaText = if (active) d!!.eta else "trên điện thoại"
         etaPaint.textSize = 16f * s
         canvas.drawText(etaText, 128f * s, 380f * s, etaPaint)
+    }
+
+    /** Map page of the watch: turn 0..92, map 92..332, street 332..402. */
+    private fun drawMapPage(c: Canvas, s: Float, map: ByteArray, d: NavData?, arrow: ArrowType, accent: Int, distColor: Int) {
+        val active = d != null && d.active
+        drawVectorArrow(c, arrow, 38f * s, 48f * s, s * 0.6f, if (active) accent else Color.parseColor("#6B7785"))
+        distPaint.textAlign = Paint.Align.LEFT
+        distPaint.color = if (active) distColor else Color.WHITE
+        distPaint.textSize = (if ((d?.distance?.length ?: 0) > 6) 36f else 48f) * s
+        c.drawText(d?.distance.orEmpty(), 66f * s, 50f * s, distPaint)
+        distPaint.textAlign = Paint.Align.CENTER
+        roadPaint.textSize = 22f * s
+        roadPaint.color = Color.parseColor("#9BA7B4")
+        c.drawText(if (active) d!!.eta else "Chưa dẫn đường", 66f * s, 80f * s, roadPaint)
+
+        c.save()
+        c.translate(0f, 92f * s)
+        c.clipRect(4f * s, 0f, (MapBlock.W - 4) * s, MapBlock.H * s)
+        val lines = mutableListOf<Pair<Int, IntArray>>()
+        MapBlock.forEachLine(map) { cls, p -> lines += cls to p }
+        for ((cls, p) in lines.asReversed()) { // least important first
+            mapPaint.color = MAP_COLORS[cls - 1]
+            mapPaint.strokeWidth = MAP_WIDTHS[cls - 1] * s
+            tmpPath.reset()
+            tmpPath.moveTo(p[0] * s, p[1] * s)
+            for (i in 2 until p.size step 2) tmpPath.lineTo(p[i] * s, p[i + 1] * s)
+            c.drawPath(tmpPath, mapPaint)
+        }
+        val x = MapBlock.POS_X * s
+        val y = MapBlock.POS_Y * s
+        tmpPath.reset()
+        tmpPath.moveTo(x, y - 14f * s)
+        tmpPath.lineTo(x + 12f * s, y + 10f * s)
+        tmpPath.lineTo(x, y + 5f * s)
+        tmpPath.lineTo(x - 12f * s, y + 10f * s)
+        tmpPath.close()
+        mapPaint.color = Color.BLACK
+        mapPaint.strokeWidth = 6f * s
+        c.drawPath(tmpPath, mapPaint)
+        arrowFill.color = Color.WHITE
+        c.drawPath(tmpPath, arrowFill)
+        c.restore()
+
+        roadPaint.color = Color.WHITE
+        val road = d?.road.orEmpty()
+        val sl = StaticLayout.Builder.obtain(road, 0, road.length, roadPaint, (228f * s).toInt().coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(2)
+            .build()
+        c.save()
+        c.translate(14f * s, 338f * s)
+        sl.draw(c)
+        c.restore()
+    }
+
+    private companion object {
+        // Colours and widths of watch/nav_map.h
+        val MAP_COLORS = intArrayOf(0xFF4A5666.toInt(), 0xFF7D8A9A.toInt(), 0xFFC4CFDA.toInt(), 0xFF29B6F6.toInt())
+        val MAP_WIDTHS = floatArrayOf(3.1f, 4.7f, 5.9f, 8.6f)
     }
 
     private fun hintFor(a: ArrowType, active: Boolean): String = if (!active) "READY" else when (a) {

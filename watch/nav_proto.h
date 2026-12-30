@@ -16,7 +16,7 @@ typedef struct {
     u32 seq;
     u8  arrow;
     u8  flags;
-    u8  reserved[2];
+    u16 map_len; /* bytes of MapBlock that follow this packet in the file; 0 = no map */
     char dist[NAV_DIST_MAX];
     char road[NAV_ROAD_MAX];
     char eta[NAV_ETA_MAX];
@@ -27,32 +27,15 @@ typedef struct {
     u32 seq;
     u8  arrow;
     u8  flags;
-    u8  src; /* 0 = none, 1 = RAM bridge, 2 = RAM maps fallback, 3 = RFCOMM file */
+    u8  src; /* 0 = none, 1 = RAM bridge, 3 = RFCOMM file */
     char dist[NAV_DIST_MAX];
     char road[NAV_ROAD_MAX];
     char eta[NAV_ETA_MAX];
 } NavView;
 
-H int nav_streq(const char *a, const char *b) {
-    while (*a && *a == *b) { a++; b++; }
-    return *a == 0 && *b == 0;
-}
-
 H int nav_starts(const char *s, const char *pfx) {
     while (*pfx) { if (*s++ != *pfx++) return 0; }
     return 1;
-}
-
-H char nav_lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
-
-H int nav_contains_ci(const char *hay, const char *needle) {
-    if (!*needle) return 1;
-    for (; *hay; hay++) {
-        const char *h = hay, *n = needle;
-        while (*h && *n && nav_lower(*h) == nav_lower(*n)) { h++; n++; }
-        if (!*n) return 1;
-    }
-    return 0;
 }
 
 H void nav_copy_ascii(char *dst, u32 cap, const char *src, char stop) {
@@ -101,19 +84,6 @@ H const char *nav_parse_u32(const char *p, u32 *out, int *ok) {
     return p;
 }
 
-H u8 nav_infer_arrow_ascii(const char *txt) {
-    if (nav_contains_ci(txt, "u-turn") || nav_contains_ci(txt, "quay dau")) return 8;
-    if (nav_contains_ci(txt, "roundabout") || nav_contains_ci(txt, "vong xuyen") || nav_contains_ci(txt, "bung binh")) return 10;
-    if (nav_contains_ci(txt, "arrive") || nav_contains_ci(txt, "destination") || nav_contains_ci(txt, "da den")) return 11;
-    if (nav_contains_ci(txt, "sharp left") || nav_contains_ci(txt, "ngoat trai")) return 6;
-    if (nav_contains_ci(txt, "sharp right") || nav_contains_ci(txt, "ngoat phai")) return 7;
-    if (nav_contains_ci(txt, "slight left") || nav_contains_ci(txt, "keep left") || nav_contains_ci(txt, "chech trai")) return 4;
-    if (nav_contains_ci(txt, "slight right") || nav_contains_ci(txt, "keep right") || nav_contains_ci(txt, "chech phai")) return 5;
-    if (nav_contains_ci(txt, "left") || nav_contains_ci(txt, "trai")) return 2;
-    if (nav_contains_ci(txt, "right") || nav_contains_ci(txt, "phai")) return 3;
-    return 1;
-}
-
 /* Parse bridged notification:
  * title = "F3N:<arrow>:<flags>:<seq>|<dist>"
  * text  = "<road>|<eta>" (eta optional)
@@ -138,19 +108,6 @@ H int nav_parse_bridge(const char *title, const char *text, NavView *out) {
     while (*bar && *bar != '|') bar++;
     nav_copy_utf8(out->road, NAV_ROAD_MAX, text, '|');
     if (*bar == '|') nav_copy_utf8(out->eta, NAV_ETA_MAX, bar + 1, 0);
-    return 1;
-}
-
-/* Fallback parser for raw Google Maps notification directly from Fit3 RAM notice table. */
-H int nav_parse_maps_raw(u32 notice_seq, const char *title, const char *text, NavView *out) {
-    if (!title[0] && !text[0]) return 0;
-    fill8(out, 0, sizeof *out);
-    out->seq = notice_seq;
-    out->flags = NAV_FLAG_ACTIVE;
-    out->src = 2;
-    nav_copy_ascii(out->dist, NAV_DIST_MAX, title, 0);
-    nav_copy_utf8(out->road, NAV_ROAD_MAX, text, 0);
-    out->arrow = nav_infer_arrow_ascii(out->road[0] ? out->road : out->dist);
     return 1;
 }
 

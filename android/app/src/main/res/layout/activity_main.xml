@@ -46,7 +46,7 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Galaxy Fit3 Live Navigation • v2.1.0"
+                    android:text="Galaxy Fit3 Live Navigation • v2.2.0"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -72,14 +72,14 @@
             android:paddingBottom="12dp">
 
             <TextView
-                android:id="@+id/pillListener"
+                android:id="@+id/pillGps"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill"
                 android:gravity="center"
                 android:paddingVertical="8dp"
-                android:text="Maps: ..."
+                android:text="GPS: ..."
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -123,20 +123,10 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Hoàn tất cấp quyền để tự bắt Google Maps"
+                android:text="Hoàn tất cấp quyền để dẫn đường"
                 android:textColor="@color/accent_amber"
                 android:textSize="14sp"
                 android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnListenerPerm"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn_secondary"
-                android:text="1. Bật Notification Access (Đọc Maps)"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
 
             <Button
                 android:id="@+id/btnRuntimePerm"
@@ -144,9 +134,80 @@
                 android:layout_height="44dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_btn_secondary"
-                android:text="2. Cấp quyền Bluetooth &amp; Thông báo"
+                android:text="Cấp quyền Vị trí, Bluetooth, Thông báo"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary" />
+        </LinearLayout>
+
+        <!-- Destination -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etDest"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_input"
+                    android:hint="Bạn muốn đi đâu?"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/btnFind"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_btn_primary"
+                    android:text="Tìm"
+                    android:textAllCaps="false"
+                    android:textColor="#041A0E"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvDest"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@color/accent_cyan"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnStopNav"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="Dừng dẫn đường"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Hoặc trong Google Maps bấm Chia sẻ → Fit3Nav. Tuyến đường dành cho xe máy."
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Live Watch Mirror Card -->
@@ -169,6 +230,7 @@
 
             <com.fit3nav.bridge.WatchPreviewView
                 android:id="@+id/watchMirror"
+                android:contentDescription="Màn hình Fit3. Chạm để đổi bản đồ và mũi tên"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" />
@@ -180,7 +242,7 @@
                 android:layout_marginTop="12dp"
                 android:fontFamily="monospace"
                 android:gravity="center"
-                android:text="Ready • Open Google Maps or tap Test Turn"
+                android:text="Chọn điểm đến hoặc bật bản đồ"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -216,6 +278,28 @@
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
         </LinearLayout>
+
+        <!-- Street map -->
+        <Button
+            android:id="@+id/btnMap"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:text="Bật bản đồ trên Fit3"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Chạm màn hình đồng hồ để đổi bản đồ / mũi tên.\nChỉ đường: Valhalla. Bản đồ: OpenFreeMap © OpenMapTiles.\nDữ liệu © OpenStreetMap"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
 
         <!-- Bluetooth & Transport Settings Card -->
         <LinearLayout

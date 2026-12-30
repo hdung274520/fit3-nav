@@ -1,6 +1,6 @@
 # Fit3Nav — App Chỉ Đường Chuyên Dụng Cho Galaxy Fit3 + Galaxy A36 5G
 
-Giao diện **Automotive OLED Cockpit** (v2.0.0) hiển thị **mũi tên rẽ lớn (96×96)** với khung viền đổi màu theo độ khẩn cấp, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** lấy dữ liệu Google Maps từ **Galaxy A36 5G**, kèm **Live Watch Mirror** ngay trên điện thoại.
+Giao diện **Automotive OLED Cockpit** (v2.0.0) hiển thị **mũi tên rẽ lớn (96×96)** với khung viền đổi màu theo độ khẩn cấp, **khoảng cách đậm (48 px)**, **tên đường**, **ETA** và rung cảnh báo trên màn hình 1.6" của **Samsung Galaxy Fit3 (SM-R390)** do app trên **Galaxy A36 5G** tự tính đường (không cần Google Maps), kèm **Live Watch Mirror** ngay trên điện thoại.
 
 ## Kiến trúc Dual Transport
 
@@ -35,7 +35,7 @@ Trên Fit3: **Settings → About band → Software information** (hoặc trong *
 
 **Cách nhanh nhất (không cần cài Android Studio hay ARM toolchain):**
 1. Vào mục **[Releases](https://github.com/hdung274520/fit3-nav/releases/latest)** trên GitHub tải trực tiếp `fit3nav.f3x` và `Fit3NavBridge-v1.0.0-release.apk` về **Galaxy A36 5G** (không cần giải nén zip).
-2. Cài `Fit3NavBridge-v1.0.0-release.apk` lên điện thoại *(nếu Play Protect nhắc chứng chỉ tự ký, chọn **Xem thêm chi tiết → Vẫn cài đặt**; trên Android 15 vào **Cài đặt → Ứng dụng → Fit3Nav Bridge → ⋮ → Cho phép cài đặt bị hạn chế** trước khi bật Notification Access)*.
+2. Cài `Fit3NavBridge-v1.0.0-release.apk` lên điện thoại *(nếu Play Protect nhắc chứng chỉ tự ký, chọn **Xem thêm chi tiết → Vẫn cài đặt**)*.
 3. Cài `fit3nav.f3x` lên đồng hồ bằng tab **Apps** của app Android `fit3-toolkit`.
 
 **Hoặc tự build thủ công trên PC Linux:**
@@ -53,9 +53,8 @@ export F3_ADDR=AA:BB:CC:DD:EE:FF   # thay bằng MAC Bluetooth của Fit3
 ### Bước 3: Thiết lập trên Galaxy A36 5G
 *(Nếu tự build Android thay vì tải APK từ Actions: mở thư mục `android/` bằng **Android Studio** → Run lên máy.)*
 Trong app **Fit3Nav Bridge**:
-   - Bấm **Notification Access** → bật quyền đọc thông báo cho `Fit3Nav Bridge`.
-   - Bấm **Grant BT / Notif** → cấp quyền `POST_NOTIFICATIONS` (và `BLUETOOTH_CONNECT` nếu dùng RFCOMM).
-   - **Nếu dùng Notification Bridge (khuyên dùng)**: mở **Galaxy Wearable → Band settings → Notifications → App notifications** → bật cho **Fit3Nav Bridge** (tắt cho Google Maps nếu không muốn pop-up mặc định che màn hình).
+   - Bấm **Cấp quyền Vị trí, Bluetooth, Thông báo** (chọn vị trí **Chính xác**).
+   - **Nếu dùng Notification Bridge**: mở **Galaxy Wearable → Band settings → Notifications → App notifications** → bật cho **Fit3Nav Bridge**.
    - **Nếu dùng RFCOMM Ch.29**: chọn chế độ RFCOMM, bấm **Pick** để chọn MAC của Galaxy Fit3, và đóng Galaxy Wearable trước khi chạy.
 3. Mở **Fit3Nav** trong Application Hub trên Fit3, rồi bấm **Send Test Turn** trên điện thoại để kiểm tra ngay tại bàn!
 
@@ -68,7 +67,25 @@ chmod +x tools/build_firmware_slot.sh
 ```
 Sau đó trên Fit3 vào **Settings → Buttons / Advanced → Double press** chọn app vừa thay (`Calculator` / `Fit3 Hub`) để **bấm đúp nút cạnh hông mở nhanh trong 0.5 giây** mà không cần vào danh sách app.
 
+### Dẫn đường và bản đồ (v2.2.0)
+1. Cài **cả hai** bản mới: `fit3nav.f3x` lên đồng hồ và APK lên điện thoại; chọn kênh **RFCOMM** (hoặc Cả hai) để có bản đồ.
+2. Trong app điện thoại nhập nơi muốn đến rồi bấm **Tìm**, hoặc trong Google Maps bấm **Chia sẻ → Dẫn đường trên Fit3**. Chọn đúng địa điểm trong danh sách.
+3. Đi. App tự tính lại đường khi bạn đi lệch quá 40 m. Bấm **Dừng dẫn đường** để kết thúc, **Tắt bản đồ** để tắt hẳn GPS.
+
+- Lộ trình được tô **xanh dương** trên bản đồ, bản đồ xoay theo hướng đi. Khi không dẫn đường, đồng hồ hiện bản đồ, tốc độ và tên đường.
+- Tuyến đường dành cho **xe máy**, tối đa 200 km, không biết tình trạng kẹt xe. Tìm địa điểm chỉ trong Việt Nam.
+- Miễn phí, không cần API key: [Valhalla của FOSSGIS](https://valhalla.openstreetmap.de) (tính đường), [Nominatim](https://nominatim.org) (tìm địa điểm), [OpenFreeMap](https://openfreemap.org) (bản đồ), dữ liệu © OpenStreetMap. Đây là máy chủ cộng đồng: chúng biết điểm đi, điểm đến của bạn và có thể tạm ngưng.
+- Cần mạng khi tìm địa điểm và tính đường. Đã có tuyến thì mất mạng vẫn dẫn tiếp được.
+
+### Mô phỏng màn hình Fit3 trên PC
+Chạy đúng file `.f3x` đã build (mã ARM thật) và xuất ảnh 256×402:
+```bash
+sudo apt install fonts-roboto-unhinted && pip install unicorn pillow
+python3 tools/sim_watch.py build/sim watch/sample_map.dat
+```
+
 ### Thao tác trên đồng hồ Fit3
-- **Chạm vào ô mũi tên / pill `AWAKE`**: Bật/tắt chế độ giữ sáng màn hình (`AWAKE` / `AUTO`).
+- **Chạm bản đồ**: chuyển sang màn hình mũi tên lớn. **Chạm ô mũi tên**: quay lại bản đồ.
+- **Chạm pill `AWAKE`** (hoặc ô mũi tên khi không có bản đồ): Bật/tắt chế độ giữ sáng màn hình (`AWAKE` / `AUTO`).
 - **Vuốt từ trái sang phải**: Thoát app (tự động khôi phục chế độ tắt màn hình bình thường).
 - **Màu sắc trực quan**: Xanh lá `#00E676` (bình thường), Vàng cam `#FFC107` (còn `≤ 100 m`), Xanh dương `#29B6F6` (vòng xuyến / đã đến nơi).

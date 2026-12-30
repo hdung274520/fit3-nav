@@ -1,0 +1,69 @@
+package com.fit3nav.bridge
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import kotlin.math.cos
+import kotlin.math.sin
+
+class RoadMapTest {
+    private val lat = 10.7727
+    private val lon = 106.6980
+    private val x = RoadTile.tileX(lon)
+    private val y = RoadTile.tileY(lat)
+    private val m = 1 / MapBlock.tileMeters(lat) // one metre in tile units
+
+    private fun road(cls: Int, name: String, vararg metres: Double) =
+        Road(cls, name, DoubleArray(metres.size) { (if (it % 2 == 0) x else y) + metres[it] * m })
+
+    private fun lines(block: ByteArray) =
+        mutableListOf<Pair<Int, List<Int>>>().also { l -> MapBlock.forEachLine(block) { c, p -> l += c to p.toList() } }
+
+    @Test fun headingIsUpAndRoadsAreClipped() {
+        // Riding east on a street that runs far beyond the map in both directions.
+        val east = road(2, "", -5000.0, 0.0, 5000.0, 0.0)
+        assertEquals(listOf(2 to listOf(128, 239, 128, 0)), lines(MapBlock.build(listOf(east), lat, lon, 90f, 1.5)))
+        val far = road(2, "", 900.0, 900.0, 950.0, 900.0)
+        assertEquals(MapBlock.HEADER, MapBlock.build(listOf(far), lat, lon, 0f, 1.5).size)
+    }
+
+    @Test fun routeIsDrawnFirstAndStreetIsNamed() {
+        val roads = listOf(road(3, "", -50.0, -60.0, 50.0, -60.0), road(0, "Lê Lợi", 0.0, 50.0, 0.0, -50.0), road(4, "", 0.0, 0.0, 0.0, -50.0))
+        assertEquals(listOf(4, 3), lines(MapBlock.build(roads, lat, lon, 0f, 1.0)).map { it.first })
+        assertEquals("Lê Lợi", MapBlock.currentStreet(roads, lat, lon))
+    }
+
+    @Test fun denseMapStaysWithinBudgetAndKeepsMainRoads() {
+        fun ring(cls: Int, r: Double) = road(cls, "", *DoubleArray(80) { if (it % 2 == 0) r * cos(it / 12.0) else r * sin(it / 12.0) })
+        val roads = (1..90).map { ring(1, 20.0 + it) } + ring(3, 60.0)
+        val block = MapBlock.build(roads, lat, lon, 30f, 1.0)
+        assertTrue(block.size <= MapBlock.HEADER + MapBlock.BODY_MAX)
+        assertEquals(3, lines(block).first().first)
+        val nav = NavData(7, ArrowType.LEFT, "150 m", "Lê Lợi", "8 phút")
+        val file = NavPacketCodec.encodePacket(nav, block)
+        assertEquals(128 + block.size, file.size)
+        assertEquals(block.size, (file[10].toInt() and 0xff) or ((file[11].toInt() and 0xff) shl 8))
+    }
+
+    @Test fun parsesVectorTile() {
+        fun len(tag: Int, vararg parts: ByteArray) = ByteArrayOutputStream().apply {
+            val n = parts.sumOf { it.size }
+            write(tag shl 3 or 2); write(n); parts.forEach { write(it) }
+        }.toByteArray()
+        fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+        // MoveTo(2,2) LineTo(+8,0)(0,-4), class=primary
+        val feature = len(2, len(2, b(0, 0)), b(0x18, 2), len(4, b(9, 4, 4, 18, 16, 0, 0, 7)))
+        val tile = len(3, len(1, "transportation".toByteArray()), feature, len(3, "class".toByteArray()),
+            len(4, len(1, "primary".toByteArray())), b(0x28, 16))
+        val r = RoadTile.parse(tile, 100, 200).single()
+        assertEquals(3, r.cls)
+        assertArrayEquals(doubleArrayOf(100.125, 200.125, 100.625, 200.125, 100.625, 199.875), r.pts, 1e-9)
+    }
+
+    @Test fun unsentVibrationSurvivesMapUpdate() {
+        val turn = NavData(1, ArrowType.LEFT, "80 m", "", "", vibrate = true)
+        assertTrue(turn.copy(seq = 2, vibrate = false).replacing(turn).vibrate)
+    }
+}

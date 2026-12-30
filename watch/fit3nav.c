@@ -1,14 +1,16 @@
-/* Fit3Nav v2.1: Automotive OLED Cockpit (.f3x) with full Vietnamese UTF-8 font support.
+/* Fit3Nav v2.2: Automotive OLED Cockpit (.f3x) with full Vietnamese UTF-8 font support.
  *
  * Dual-transport receiver:
  *   1. RFCOMM Ch.29 (/user/nav.dat): reads 128-byte CRC-checked packet pushed by Fit3Nav Bridge.
- *   2. RAM Notice Table (0x2c0ed1f8): optional fallback for F3N: bridge or raw Google Maps notices.
+ *   2. RAM Notice Table (0x2c0ed1f8): optional F3N: notices of the phone app.
  *
- * Tap the hero arrow card to toggle AWAKE (keep screen on) / AUTO. Swipe right to exit.
+ * When the file also carries a street map, the map page covers the cockpit: tap the map for the cockpit,
+ * tap the hero arrow card for the map. The AWAKE pill keeps the screen on. Swipe right to exit.
  */
 #include "ui.h"
 #include "nav_arrows.h"
 #include "nav_proto.h"
+#include "nav_map.h"
 
 #if defined(__has_include)
 #if __has_include("vi_font.h")
@@ -21,8 +23,6 @@
 #endif
 
 #define NAV_FILE_PATH   "/user/nav.dat"
-#define NAV_PKG_BRIDGE  "com.fit3nav.bridge"
-#define NAV_PKG_MAPS    "com.google.android.apps.maps"
 
 /* Extra verified firmware addresses for R390XXU0AZA3 (fit3-toolkit docs/symbols.csv & docs/details.md) */
 #define lv_obj_invalidate(o)          F(0x2c2782a8, void, (lv_obj_t *))(o)
@@ -50,20 +50,28 @@
 #define C_SLATE      0x9d36 /* #9BA7B4 */
 
 #define ARROW_BUF_BYTES (64 + NAV_ARROW_H * (NAV_ARROW_W / 2))
+#define MINI_W (NAV_ARROW_W / 2)
+#define MINI_H (NAV_ARROW_H / 2)
+#define MINI_BUF_BYTES (64 + MINI_H * (MINI_W / 2))
 
 typedef struct {
     lv_obj_t *p_src, *p_awake, *l_src, *l_awake;
     lv_obj_t *card_outer, *card_inner, *img, *l_hint;
     lv_obj_t *l_dist, *road_box, *l_road, *l_eta;
+    lv_obj_t *pg_map, *m_arrow, *m_img, *lm_dist, *lm_eta, *lm_road;
     lv_timer_t *timer;
-    Icon arrow_dsc;
+    Icon arrow_dsc, mini_dsc, map_dsc;
     u8 arrow_buf[ARROW_BUF_BYTES];
+    u8 mini_buf[MINI_BUF_BYTES];
+    u8 *map_buf; /* allocated with the first map; without it the app stays on the cockpit */
+    MapBlock map;
     u8 rec[0x600];
     NavView cur;
     u32 last_ram_seq, last_file_seq, ticks;
-    u8 awake, last_arrow, last_tone, has_data, ram_miss, dist_small;
+    u8 awake, last_arrow, last_tone, has_data, ram_miss, dist_small, has_map, want_map, map_shown;
     char c_src[TXT_MAX], c_awake[TXT_MAX], c_hint[TXT_MAX];
     char c_dist[NAV_DIST_MAX], c_road[NAV_ROAD_MAX], c_eta[NAV_ETA_MAX];
+    char cm_dist[NAV_DIST_MAX], cm_road[NAV_ROAD_MAX], cm_eta[NAV_ETA_MAX];
 } NavApp;
 
 static const char *const ARROW_HINTS[NAV_ARROW_COUNT] = {
@@ -130,6 +138,20 @@ static void nav_draw_arrow(NavApp *s, u8 arrow, u8 tone) {
     }
     lv_img_set_src(s->img, &s->arrow_dsc);
     lv_obj_invalidate(s->img);
+
+    /* half-size copy for the map page: each pixel is the coverage (0..4) of a 2x2 block */
+    fill8(s->mini_buf, 0, MINI_BUF_BYTES);
+    for (u32 k = 1; k <= 4; k++) {
+        for (u32 c = 0; c < 3; c++) s->mini_buf[4 * k + c] = (u8)(s->arrow_buf[4 + c] * k / 4);
+        s->mini_buf[4 * k + 3] = 0xff;
+    }
+    for (u32 y = 0; y < NAV_ARROW_H; y++)
+        for (u32 x = 0; x < NAV_ARROW_W; x++) {
+            u32 bit = (s->arrow_buf[64 + y * (NAV_ARROW_W / 2) + x / 2] >> ((x & 1) ? 0 : 4)) & 1u;
+            s->mini_buf[64 + (y / 2) * (MINI_W / 2) + x / 4] += (u8)(bit << ((x & 2) ? 0 : 4));
+        }
+    lv_img_set_src(s->m_arrow, &s->mini_dsc);
+    lv_obj_invalidate(s->m_arrow);
 }
 
 static void nav_render(NavApp *s) {
@@ -157,7 +179,6 @@ static void nav_render(NavApp *s) {
     const char *src_txt = !phone_linked() ? "NO BT"
                         : !active ? "WAIT"
                         : s->cur.src == 3 ? "SPP"
-                        : s->cur.src == 2 ? "MAPS"
                         : "BRIDGE";
     set_bg_color(s->p_src, active ? (tone == 2 ? C_PILL_WARN : tone == 3 ? C_PILL_INFO : C_PILL_OK) : C_SURFACE_2);
     set_text_color(s->l_src, active ? accent : C_SLATE);
@@ -178,12 +199,26 @@ static void nav_render(NavApp *s) {
     set_text_color(s->l_dist, dist_col);
     set_str(s->l_dist, s->c_dist, NAV_DIST_MAX, dist_str);
 
-    const char *road_str = active ? s->cur.road : "Mở Google Maps";
+    const char *road_str = active ? s->cur.road : "Chọn điểm đến trên điện thoại";
     set_text_color(s->l_road, active ? C_WHITE : C_SLATE);
     set_str(s->l_road, s->c_road, NAV_ROAD_MAX, road_str);
 
-    const char *eta_str = active ? s->cur.eta : "Chạm icon: giữ sáng";
+    const char *eta_str = active ? s->cur.eta : "Chạm: giữ sáng";
     set_str(s->l_eta, s->c_eta, NAV_ETA_MAX, eta_str);
+
+    /* map page: without a route the phone puts the speed in dist and the current street in road */
+    set_text_color(s->lm_dist, active ? dist_col : C_WHITE);
+    u8 long_dist = nav_strlen(s->cur.dist) > 6u;
+    set_text_font(s->lm_dist, long_dist ? FT_DIST_MD : FT_DIST);
+    lv_obj_set_pos(s->lm_dist, 66, long_dist ? 15 : 6);
+    set_str(s->lm_dist, s->cm_dist, NAV_DIST_MAX, s->cur.dist);
+    set_str(s->lm_eta, s->cm_eta, NAV_ETA_MAX, active ? s->cur.eta : "Chưa dẫn đường");
+    set_str(s->lm_road, s->cm_road, NAV_ROAD_MAX, s->cur.road);
+    u8 show = s->has_map && s->want_map;
+    if (show != s->map_shown) {
+        s->map_shown = show;
+        if (show) lv_obj_clear_flag(s->pg_map, FL_HIDDEN); else lv_obj_add_flag(s->pg_map, FL_HIDDEN);
+    }
 }
 
 static void nav_apply(NavApp *s, const NavView *v) {
@@ -200,9 +235,7 @@ static void nav_apply(NavApp *s, const NavView *v) {
 }
 
 static int nav_poll_ram(NavApp *s, NavView *out) {
-    int found_bridge = 0, found_maps = 0;
-    u32 best_b_seq = 0, best_m_seq = 0;
-    NavView best_b, best_m;
+    int found = 0;
 
     for (u32 g = 0; g < 64u; g++) {
         u8 cnt = 0;
@@ -215,33 +248,49 @@ static int nav_poll_ram(NavApp *s, NavView *out) {
         }
         s->rec[0x259] = 0;
         s->rec[0x47b] = 0;
-        s->rec[0x567] = 0;
 
-        const char *pkg = (const char *)(s->rec + 0x524);
         const char *title = (const char *)(s->rec + 0x1b8);
         const char *text = (const char *)(s->rec + 0x25a);
-        u32 nseq = *(const u32 *)(s->rec + 0x124);
 
         NavView tmp;
-        if (nav_starts(title, "F3N:") && nav_parse_bridge(title, text, &tmp)) {
-            if (!found_bridge || tmp.seq >= best_b_seq) {
-                best_b_seq = tmp.seq; mcopy(&best_b, &tmp, sizeof tmp); found_bridge = 1;
-            }
-        } else if (!found_bridge && nav_streq(pkg, NAV_PKG_MAPS)) {
-            if (nav_parse_maps_raw(nseq, title, text, &tmp) && (!found_maps || nseq >= best_m_seq)) {
-                best_m_seq = nseq; mcopy(&best_m, &tmp, sizeof tmp); found_maps = 1;
-            }
+        if (nav_parse_bridge(title, text, &tmp) && (!found || tmp.seq >= out->seq)) {
+            mcopy(out, &tmp, sizeof tmp);
+            found = 1;
         }
     }
-    if (found_bridge) { mcopy(out, &best_b, sizeof best_b); return 1; }
-    if (found_maps) { mcopy(out, &best_m, sizeof best_m); return 1; }
-    return 0;
+    return found;
 }
 
-static int nav_poll_file(NavView *out) {
+static u32 nav_read(i32 fd, void *p, u32 n) {
+    u32 got = 0;
+    while (got < n) { i32 r = f_read(fd, (u8 *)p + got, n - got); if (r <= 0) break; got += (u32)r; }
+    return got;
+}
+
+/* Returns 1 for a new packet. A bad map means the file is still being written: report nothing and retry. */
+static int nav_poll_file(NavApp *s, NavView *out) {
     NavPacket pkt;
-    if (!blob_load(NAV_FILE_PATH, &pkt, sizeof pkt)) return 0;
-    return nav_parse_packet(&pkt, out);
+    i32 fd = f_open(NAV_FILE_PATH, "r");
+    if (fd < 0) return 0;
+    int ok = nav_read(fd, &pkt, sizeof pkt) == sizeof pkt && nav_parse_packet(&pkt, out)
+          && (out->seq != s->last_file_seq || !s->has_data);
+    if (ok && pkt.map_len)
+        ok = pkt.map_len <= sizeof s->map && map_valid(&s->map, nav_read(fd, &s->map, pkt.map_len));
+    f_close(fd);
+    if (!ok) return 0;
+
+    s->has_map = 0;
+    if (pkt.map_len) {
+        if (!s->map_buf) s->map_buf = (u8 *)app_malloc(MAP_BUF_BYTES);
+        if (s->map_buf) {
+            map_draw(&s->map, s->map_buf);
+            s->map_dsc.data = s->map_buf;
+            lv_img_set_src(s->m_img, &s->map_dsc);
+            lv_obj_invalidate(s->m_img);
+            s->has_map = 1;
+        }
+    }
+    return 1;
 }
 
 static void nav_tick(lv_timer_t *t) {
@@ -250,7 +299,7 @@ static void nav_tick(lv_timer_t *t) {
     if (s->awake) keep_screen_ping();
 
     NavView v;
-    if ((s->ticks & 1u) == 0 && nav_poll_file(&v) && (v.seq != s->last_file_seq || !s->has_data)) {
+    if ((s->ticks & 1u) == 0 && nav_poll_file(s, &v)) {
         s->last_file_seq = v.seq;
         nav_apply(s, &v);
         return;
@@ -262,7 +311,7 @@ static void nav_tick(lv_timer_t *t) {
             nav_apply(s, &v);
             return;
         }
-    } else if (s->has_data && (s->cur.src == 1 || s->cur.src == 2) && (s->cur.flags & NAV_FLAG_ACTIVE)) {
+    } else if (s->has_data && s->cur.src == 1 && (s->cur.flags & NAV_FLAG_ACTIVE)) {
         if (++s->ram_miss >= 6) { s->cur.flags &= (u8)~NAV_FLAG_ACTIVE; nav_render(s); }
     }
     if ((s->ticks & 3u) == 0) nav_render(s);
@@ -271,8 +320,10 @@ static void nav_tick(lv_timer_t *t) {
 static void nav_click(lv_event_t *e) {
     NavApp *s = (NavApp *)lv_event_get_user_data(e);
     if (lv_event_get_code(e) != EV_CLICKED) return;
-    s->awake = (u8)!s->awake;
-    keep_screen_lock(s->awake);
+    lv_obj_t *t = lv_event_get_target(e);
+    if (t == s->pg_map) s->want_map = 0;
+    else if (t == s->card_outer && s->has_map) s->want_map = 1;
+    else { s->awake = (u8)!s->awake; keep_screen_lock(s->awake); }
     motor_once(1, 1);
     nav_render(s);
 }
@@ -282,6 +333,7 @@ static void *nav_create(lv_obj_t *root) {
     if (!s) return 0;
     fill8(s, 0, sizeof(NavApp));
     s->awake = 1;
+    s->want_map = 1;
     s->last_arrow = 0xff;
     s->last_tone = 0xff;
     s->dist_small = 0xff;
@@ -290,6 +342,11 @@ static void *nav_create(lv_obj_t *root) {
     s->arrow_dsc.hdr = ICON_HDR_I4(NAV_ARROW_W, NAV_ARROW_H);
     s->arrow_dsc.data_size = ARROW_BUF_BYTES;
     s->arrow_dsc.data = s->arrow_buf;
+    s->mini_dsc.hdr = ICON_HDR_I4(MINI_W, MINI_H);
+    s->mini_dsc.data_size = MINI_BUF_BYTES;
+    s->mini_dsc.data = s->mini_buf;
+    s->map_dsc.hdr = ICON_HDR_I4(MAP_W, MAP_H);
+    s->map_dsc.data_size = MAP_BUF_BYTES;
 
     s->p_src = mk_box(root, 4, 6, 86, 26, 100, C_SURFACE_2);
     s->l_src = mk_text(s->p_src, 0, 2, 86, FT_TINY, C_SLATE, ALIGN_CENTER, "WAIT");
@@ -317,12 +374,32 @@ static void *nav_create(lv_obj_t *root) {
 
     s->road_box = mk_box(root, 4, 254, 248, 102, 20, C_SURFACE_2);
     lv_obj_clear_flag(s->road_box, FL_CLICKABLE);
-    s->l_road = mk_text(s->road_box, 8, 10, 232, FT_VI, C_SLATE, ALIGN_CENTER, "Mở Google Maps");
+    s->l_road = mk_text(s->road_box, 8, 10, 232, FT_VI, C_SLATE, ALIGN_CENTER, "Chọn điểm đến trên điện thoại");
     lv_obj_set_size(s->l_road, 232, 82);
     lv_label_set_long_mode(s->l_road, 0);
     lv_obj_clear_flag(s->l_road, FL_CLICKABLE);
 
-    s->l_eta = mk_text(root, 8, 364, 240, FT_VI, C_SLATE, ALIGN_CENTER, "Chạm icon: giữ sáng");
+    s->l_eta = mk_text(root, 8, 364, 240, FT_VI, C_SLATE, ALIGN_CENTER, "Chạm: giữ sáng");
+
+    /* map page, on top of the cockpit: turn 0..92, map 92..332, street 332..402 */
+    s->pg_map = mk_box(root, 0, 0, SCREEN_W, SCREEN_H, 0, C_BLACK);
+    lv_obj_add_flag(s->pg_map, FL_HIDDEN);
+    lv_obj_add_event_cb(s->pg_map, nav_click, 0, s);
+    s->m_arrow = lv_img_create(s->pg_map);
+    lv_obj_set_pos(s->m_arrow, 14, 24);
+    s->lm_dist = mk_text(s->pg_map, 66, 6, 182, FT_DIST, C_WHITE, ALIGN_LEFT, "");
+    s->lm_eta = mk_text(s->pg_map, 66, 60, 186, FT_VI, C_SLATE, ALIGN_LEFT, "");
+    lv_obj_set_size(s->lm_eta, 186, 28);
+    s->m_img = lv_img_create(s->pg_map);
+    lv_obj_set_pos(s->m_img, 0, 92);
+    s->lm_road = mk_text(s->pg_map, 14, 336, 228, FT_VI, C_WHITE, ALIGN_CENTER, "");
+    lv_obj_set_size(s->lm_road, 228, 60);
+    lv_label_set_long_mode(s->lm_road, 0);
+    lv_obj_clear_flag(s->m_arrow, FL_CLICKABLE);
+    lv_obj_clear_flag(s->m_img, FL_CLICKABLE);
+    lv_obj_clear_flag(s->lm_dist, FL_CLICKABLE);
+    lv_obj_clear_flag(s->lm_eta, FL_CLICKABLE);
+    lv_obj_clear_flag(s->lm_road, FL_CLICKABLE);
 
     nav_render(s);
     s->timer = lv_timer_create(nav_tick, 500, s);
@@ -336,6 +413,7 @@ static void nav_destroy(void *st) {
     if (s->timer) lv_timer_del(s->timer);
     s->timer = 0;
     keep_screen_lock(0);
+    if (s->map_buf) app_free(s->map_buf);
     app_free(s);
 }
 

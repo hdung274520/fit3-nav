@@ -1,4 +1,3 @@
 <resources>
     <string name="app_name">Fit3Nav Bridge</string>
-    <string name="service_name">Fit3Nav Maps Listener</string>
 </resources>

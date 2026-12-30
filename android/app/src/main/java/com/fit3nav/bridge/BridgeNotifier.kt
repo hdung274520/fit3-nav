@@ -40,7 +40,7 @@ object BridgeNotifier {
                 vibrationPattern = longArrayOf(0L)
                 enableLights(false)
                 setShowBadge(false)
-                description = "Bridges Google Maps turn data to Galaxy Fit3"
+                description = "Bridges turn-by-turn data to Galaxy Fit3"
             }
             nm.createNotificationChannel(ch)
         }

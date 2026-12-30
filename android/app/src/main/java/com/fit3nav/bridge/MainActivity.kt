@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,27 +14,35 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var pillListener: TextView
+    private lateinit var pillGps: TextView
     private lateinit var pillBt: TextView
     private lateinit var pillNotif: TextView
     private lateinit var cardPerms: View
     private lateinit var watchMirror: WatchPreviewView
     private lateinit var tvLog: TextView
+    private lateinit var btnMap: Button
+    private lateinit var etDest: EditText
+    private lateinit var btnFind: Button
+    private lateinit var tvDest: TextView
+    private lateinit var btnStopNav: Button
+    private var afterLocationPerm: (() -> Unit)? = null
     private lateinit var etMac: EditText
     private lateinit var rgMode: RadioGroup
     private var testIdx = 0
@@ -57,12 +66,17 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        pillListener = findViewById(R.id.pillListener)
+        pillGps = findViewById(R.id.pillGps)
         pillBt = findViewById(R.id.pillBt)
         pillNotif = findViewById(R.id.pillNotif)
         cardPerms = findViewById(R.id.cardPerms)
         watchMirror = findViewById(R.id.watchMirror)
         tvLog = findViewById(R.id.tvLog)
+        btnMap = findViewById(R.id.btnMap)
+        etDest = findViewById(R.id.etDest)
+        btnFind = findViewById(R.id.btnFind)
+        tvDest = findViewById(R.id.tvDest)
+        btnStopNav = findViewById(R.id.btnStopNav)
         etMac = findViewById(R.id.etMac)
         rgMode = findViewById(R.id.rgMode)
 
@@ -95,45 +109,110 @@ class MainActivity : AppCompatActivity() {
             refreshUi()
         }
 
-        val openListener = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        pillListener.setOnClickListener { openListener() }
+        pillGps.setOnClickListener { requestRuntimePerms() }
         pillBt.setOnClickListener { requestRuntimePerms() }
         pillNotif.setOnClickListener { requestRuntimePerms() }
 
-        findViewById<Button>(R.id.btnListenerPerm).setOnClickListener { openListener() }
         findViewById<Button>(R.id.btnRuntimePerm).setOnClickListener { requestRuntimePerms() }
         findViewById<Button>(R.id.btnAppInfo).setOnClickListener { openAppInfo() }
         findViewById<Button>(R.id.btnPickBt).setOnClickListener { pickPairedWatch() }
+
+        btnMap.setOnClickListener {
+            if (MapService.running) MapService.stop(this) else withLocation { MapService.start(this) }
+        }
+        btnFind.setOnClickListener { findDestination() }
+        etDest.setOnEditorActionListener { _, _, _ -> findDestination(); true }
+        btnStopNav.setOnClickListener { MapService.cancelRoute(this) }
+        if (savedInstanceState == null) onShared(intent)
 
         findViewById<Button>(R.id.btnTestSend).setOnClickListener {
             NavPrefs.setMac(this, etMac.text.toString())
             val (arr, dist, road) = testCases[testIdx++ % testCases.size]
             val nav = NavData(
-                seq = MapsNotificationService.SEQ.incrementAndGet(),
+                seq = NavDispatcher.nextSeq(),
                 arrow = arr,
                 distance = dist,
                 road = VietnameseAscii.cleanUtf8(road, 63),
                 eta = VietnameseAscii.cleanUtf8("8 phút - 2.4 km", 23),
                 active = true,
                 vibrate = true,
-                urgent = ArrowDetector.isUrgentDistance(dist)
+                urgent = dist.removeSuffix(" m").toInt() <= 100
             )
-            MapsNotificationService.dispatch(this, nav)
+            NavDispatcher.dispatch(this, nav)
         }
 
         findViewById<Button>(R.id.btnTestClear).setOnClickListener {
             NavPrefs.setMac(this, etMac.text.toString())
             val stop = NavData(
-                seq = MapsNotificationService.SEQ.incrementAndGet(),
+                seq = NavDispatcher.nextSeq(),
                 arrow = ArrowType.NONE,
                 distance = "DONE",
                 road = "Stopped",
                 eta = "",
                 active = false
             )
-            MapsNotificationService.dispatch(this, stop)
-            BridgeNotifier.clear(this)
+            NavDispatcher.dispatch(this, stop)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        onShared(intent)
+    }
+
+    /** "Share" in Google Maps (or any app) sends the place as text. */
+    private fun onShared(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        etDest.setText(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim())
+        findDestination()
+    }
+
+    private fun findDestination() {
+        val text = etDest.text.toString().trim()
+        if (text.isEmpty() || !btnFind.isEnabled) return
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(etDest.windowToken, 0)
+        btnFind.isEnabled = false
+        btnFind.text = "Đang tìm"
+        val near = lastPosition()
+        thread {
+            val found = runCatching { Places.find(text, near) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                btnFind.isEnabled = true
+                btnFind.text = "Tìm"
+                val places = found.getOrNull()
+                val message = when {
+                    places == null -> "Không tìm được, hãy kiểm tra mạng"
+                    places.isEmpty() -> "Không thấy địa điểm này. Thử tên ngắn hơn, tên đường, hoặc tọa độ"
+                    else -> null
+                }
+                if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                else choose(places!!)
+            }
+        }
+    }
+
+    private fun choose(places: List<Place>) {
+        AlertDialog.Builder(this)
+            .setTitle("Dẫn đường đến")
+            .setItems(places.map { "${it.name}\n${it.address}" }.toTypedArray()) { _, i ->
+                withLocation { MapService.navigate(this, places[i]) }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun lastPosition(): Pair<Double, Double>? {
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) return null
+        val lm = getSystemService(LocationManager::class.java)
+        return lm.allProviders.mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+    }
+
+    private fun withLocation(run: () -> Unit) {
+        if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) return run()
+        afterLocationPerm = run
+        ActivityCompat.requestPermissions(this, LOCATION_PERMS, REQ_LOCATION)
     }
 
     override fun onResume() {
@@ -151,6 +230,12 @@ class MainActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refreshUi()
+        if (requestCode == REQ_LOCATION) {
+            if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) afterLocationPerm?.invoke()
+            else tvLog.text = "Cần quyền Vị trí chính xác (App Info → Quyền → Vị trí)"
+            afterLocationPerm = null
+            return
+        }
         if (requestCode == 100 && grantResults.any { it != PackageManager.PERMISSION_GRANTED }) {
             val anyBlocked = permissions.any { !hasPerm(it) && !ActivityCompat.shouldShowRequestPermissionRationale(this, it) }
             if (anyBlocked) openAppInfo()
@@ -171,14 +256,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshUi() {
-        val listenerOk = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val gpsOk = hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)
         val notifOk = Build.VERSION.SDK_INT < 33 || hasPerm(Manifest.permission.POST_NOTIFICATIONS)
         val btOk = Build.VERSION.SDK_INT < 31 || hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
 
-        stylePill(pillListener, "Maps", listenerOk)
+        stylePill(pillGps, "GPS", gpsOk)
         stylePill(pillBt, "BT", btOk)
         stylePill(pillNotif, "Notif", notifOk)
-        cardPerms.visibility = if (listenerOk && notifOk && btOk) View.GONE else View.VISIBLE
+        cardPerms.visibility = if (gpsOk && notifOk && btOk) View.GONE else View.VISIBLE
 
         if (btOk && etMac.text.isNullOrBlank()) {
             val autoMac = Fit3RfcommClient.resolveFit3Mac(this, "")
@@ -187,6 +272,16 @@ class MainActivity : AppCompatActivity() {
 
         watchMirror.update(NavBus.latest, NavPrefs.getMode(this))
         tvLog.text = NavBus.status
+        btnMap.text = if (MapService.running) "Tắt bản đồ" else "Bật bản đồ trên Fit3"
+        val dest = NavBus.destination
+        tvDest.text = "Đang dẫn đến $dest"
+        tvDest.visibility = if (dest == null) View.GONE else View.VISIBLE
+        btnStopNav.visibility = tvDest.visibility
+    }
+
+    private companion object {
+        const val REQ_LOCATION = 101
+        val LOCATION_PERMS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     private fun hasPerm(p: String) =
@@ -200,6 +295,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 31 && !hasPerm(Manifest.permission.BLUETOOTH_CONNECT)) {
             need += Manifest.permission.BLUETOOTH_CONNECT
         }
+        if (!hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) need += LOCATION_PERMS
         if (need.isNotEmpty()) ActivityCompat.requestPermissions(this, need.toTypedArray(), 100)
         else refreshUi()
     }
